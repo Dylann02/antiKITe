@@ -52,9 +52,14 @@ composer start
 
 # Sample data (posts table + ActiveRecord example)
 php runway migrate
-# → http://localhost:8000/posts
-# → http://localhost:8000/api/posts
+# → http://localhost:8000/login
 ```
+
+The migration creates demo accounts for `visiteur@example.test`, `utilisateur@example.test`,
+`gestionnaire@example.test`, and `admin@example.test`; their shared demo password is `test`.
+Passwords are stored as hashes. These public demo credentials are for local testing only:
+replace them before deploying. The home page is public, while `/posts` and `/api/posts`
+require a logged-in utilisateur, gestionnaire, or admin; the visiteur role only has public access.
 
 ### Docker
 
@@ -180,7 +185,7 @@ Only rely on commands that actually appear in `php runway --help` for your insta
 |---------|--------|------------------|
 | Framework | [flightphp/core](https://docs.flightphp.com) (`Engine`, `SimplePdo`) | Long-term Flight APIs |
 | DI | [Dice](https://docs.flightphp.com/en/v3/learn/dependency-injection-container) + Engine substitutions | Testable controllers; official DI pattern |
-| Views | [Twig](https://twig.symfony.com/) | Wide ecosystem; `$app->render()` is mapped to Twig |
+| Views | [Twig](https://twig.symfony.com/) | Twig templates use `.html` filenames; `$app->render()` maps to Twig |
 | Models | [ActiveRecord](https://docs.flightphp.com/awesome-plugins/active-record) | One model story |
 | DB connection | [`SimplePdo`](https://docs.flightphp.com/en/v3/learn/simple-pdo) | Preferred over deprecated PdoWrapper |
 | Sessions | [flightphp/session](https://docs.flightphp.com/awesome-plugins/session) | Injectable; avoid raw `$_SESSION` |
@@ -201,7 +206,7 @@ Docs teach the **framework**. The skeleton fixes an **application shape** so cop
 | App handle | `Flight::…` static facade | Inject `flight\Engine $app` in controllers/middleware; bootstrap may still call `Flight::app()` |
 | Controllers | Various namespaces / ad hoc classes | `App\Controller\…` → `app/Controller/` |
 | Routing file | Inline in index or mixed | All HTTP routes in `app/config/routes.php` |
-| Views | Built-in PHP views, Latte examples, etc. | **Twig only** under `app/views/`; `$app->render('name', $data)` |
+| Views | Built-in PHP views, Latte examples, etc. | **Twig only**, with `.html` files under `app/views/`; `$app->render('name', $data)` |
 | Database helper | Older **PdoWrapper** examples still around | **`SimplePdo`** (PdoWrapper is deprecated as of core 3.18) |
 | Models | Raw SQL, or ActiveRecord in plugin docs | ActiveRecord under `App\Model\`; connection is SimplePdo |
 | Config | Arrays, env snippets, register() | Literal `config.php` + `.env` overlay; inject `App\Utils\Config` |

@@ -4,7 +4,7 @@
  * Services + Dice DI wiring.
  *
  * Bootstrap (web) provides:
- *   @var \flight\Engine<object> $app
+ *   @var \flight\Engine $app
  *   @var \App\Utils\Config      $config
  *   @var string                 $projectRoot
  *   @var string                 $ds
@@ -85,9 +85,9 @@ $twig->addGlobal('base_url', $config->baseUrl());
 
 // Map Flight render → Twig (single documented view path)
 $app->map('render', function (string $template, array $data = []) use ($app, $twig) {
-    // Allow "welcome" or "welcome.twig"
-    if (substr($template, -5) !== '.twig') {
-        $template .= '.twig';
+    // Allow "welcome" or "welcome.html"; templates use Twig syntax.
+    if (substr($template, -5) !== '.html') {
+        $template .= '.html';
     }
     $app->response()->write($twig->render($template, $data));
 });
@@ -108,6 +108,13 @@ if (PHP_SAPI === 'cli') {
     $sessionOptions['start_session'] = false;
 }
 $session = new Session($sessionOptions);
+$csrfToken = $session->get('csrf_token');
+if (!is_string($csrfToken) || $csrfToken === '') {
+    $csrfToken = bin2hex(random_bytes(32));
+    $session->set('csrf_token', $csrfToken);
+}
+$twig->addGlobal('csrf_token', $csrfToken);
+$twig->addGlobal('auth_user', $session->get('auth_user'));
 
 // ---------------------------------------------------------------------------
 // Dice + Engine substitutions (required — see Flight DI docs)

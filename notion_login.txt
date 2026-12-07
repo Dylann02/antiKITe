@@ -1,0 +1,135 @@
+Notion Login 
+
+Schema :
+
+2 tables:
+roles
+  - id           clé primaire
+  - name         nom unique du rôle
+  - description  description du rôle
+
+users
+  - id         clé primaire
+  - nom        nom de famille
+  - prenom     prénom
+  - email      adresse email unique ; identifiant de connexion
+  - password   hash du mot de passe, jamais le mot de passe en clair
+  - role_id    référence à roles.id
+  - created_at date de création
+
+Les quatre roles utilises sont :
+  - visiteur -> visiteur@example.test
+  - utilisateur -> utilisateur@example.test                      -> mdp: test
+  - gestionnaire -> gestionnaire@example.test
+  - admin -> admin@example.test
+
+
+ 2. Parcours d'authentification
+------------------------------
+1. Le navigateur demande GET /login.
+2. AuthController::showLogin() rend la vue auth/login.html.
+3. Le formulaire envoie email, password et csrf_token par POST /login.
+4. AuthController::login() lit les champs depuis la requête Flight.
+5. Le jeton CSRF envoyé est comparé au jeton stocké en session avec
+   hash_equals(). Si le jeton est invalide, la requête s'arrête avec HTTP 400.
+6. AuthService::authenticate() fait une requête préparée sur users, joint roles,
+   normalise l'email (trim + minuscules), puis vérifie le mot de passe avec
+   password_verify().
+7. En cas d'échec, la vue réaffiche un message générique et l'email saisi.
+   Elle ne révèle pas si l'adresse existe ou si seul le mot de passe est faux.
+8. En cas de succès, l'identifiant de session est renouvelé pour limiter la
+   fixation de session, puis l'identité (id, name, email, role) est conservée
+   dans la clé de session auth_user. Le token CSRF est également renouvelé.
+9. Le rôle visiteur est redirigé vers /. Les rôles utilisateur, gestionnaire
+   et admin sont redirigés vers /posts.
+
+Les mots de passe ne sont ni stockés ni comparés en clair. password_verify()
+est conçu pour vérifier les hashes créés par password_hash().
+
+
+3. Déconnexion et sécurité des formulaires
+------------------------------------------
+La déconnexion passe par POST /logout. Le formulaire
+contient le jeton CSRF partagé. AuthController vérifie ce jeton, supprime
+auth_user de la session, renouvelle l'identifiant de session et le jeton CSRF,
+puis redirige vers la page d'accueil.
+
+services.php initialise une session Flight et fournit à Twig :
+  - csrf_token : jeton de sécurité du formulaire ;
+  - auth_user  : identité connectée, ou null.
+
+Twig échappe les valeurs affichées par défaut ; ne pas utiliser le filtre |raw
+pour afficher des données fournies par l'utilisateur.
+
+
+4. Contrôle d'accès aux routes
+------------------------------
+AuthMiddleware est attaché au groupe de routes privées dans routes.php.
+
+Routes publiques :
+  - GET /
+  - GET /login
+  - POST /login
+
+Routes privées (session requise, rôle autorisé) :
+  - GET /posts
+  - GET /posts/@id
+  - GET /api/posts
+  - GET /api/posts/@id
+
+Règles du middleware :
+  - aucune session : redirection vers /login, puis arrêt de l'exécution de
+    la route ;
+  - rôle visiteur ou rôle inattendu : HTTP 403 ;
+  - utilisateur, gestionnaire ou admin : requête autorisée.
+
+Le middleware renvoie explicitement false après le refus pour empêcher Flight
+d'exécuter l'action de la route après la redirection ou le HTTP 403.
+
+
+5. Services et dépendances ajoutés
+----------------------------------
+AuthService (app/Utils/AuthService.php)
+  - reçoit flight\database\SimplePdo par injection ;
+  - cherche l'utilisateur avec une requête paramétrée ;
+  - joint users à roles ;
+  - vérifie users.password avec password_verify() ;
+  - retourne une identité typée (id, name, email, role), ou null si le login
+    échoue.
+
+AuthController (app/Controller/AuthController.php)
+  - reçoit Engine, Session et AuthService par injection ;
+  - affiche le formulaire, traite le login, traite le logout ;
+  - vérifie le token CSRF ;
+  - renouvelle la session après connexion et déconnexion.
+
+AuthMiddleware (app/Middleware/AuthMiddleware.php)
+  - reçoit Engine et Session par injection ;
+  - bloque les routes privées selon la session et le rôle.
+
+services.php
+  - crée SimplePdo lorsque la base est activée ;
+  - initialise la session Flight ;
+  - configure Twig et ses variables globales ;
+  - configure Dice pour injecter le même Engine, Config, Twig, Session et
+    SimplePdo partagé.
+
+Les classes applicatives ne font pas appel directement à Flight:: ni aux
+superglobales PHP pour lire les données du formulaire ou gérer la session.
+
+
+6. Vues HTML rendues avec Twig
+------------------------------
+Les fichiers de vue sont maintenant :
+  - app/views/auth/login.html
+  - app/views/layout.html
+  - app/views/welcome.html
+  - app/views/posts/index.html
+  - app/views/posts/show.html
+
+bootstrap.php et services.php configurent l'extension .html. L'appel
+$app->render('auth/login') est complété en auth/login.html, puis le fichier
+est rendu par Twig. Il s'agit donc de fichiers HTML contenant la syntaxe Twig,
+et non de fichiers servis directement comme HTML statique.
+
+

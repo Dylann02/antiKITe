@@ -11,7 +11,7 @@ HTTP action classes. One public method per route action (or a small coherent set
 1. **Inject `flight\Engine $app`**, not `Flight::`. Dice substitutes the **same** Engine as bootstrap. Do not `new Engine()`.
 2. **Do not** call `Flight::render`, `Flight::json`, `Flight::redirect` here. Use `$this->app->render()`, `$this->app->json()`, `$this->app->redirect()`, `$this->app->halt()`.
 3. **Request data:** `$this->app->request()` — e.g. `$this->app->request()->data->email`, `->query`, `->method`. Never `$_GET` / `$_POST` / `$_REQUEST`.
-4. **Views:** `$this->app->render('template', $data)` — Twig is already mapped. Template name may omit `.twig`. Do not use Flight’s old PHP view engine API for new pages.
+4. **Views:** `$this->app->render('template', $data)` — Twig is already mapped. Template name may omit `.html`. Do not use Flight’s old PHP view engine API for new pages.
 5. **JSON:** `$this->app->json($payload, $status)` (optional pretty-print args per core docs). Prefer this over `echo json_encode`.
 6. **404 / early exit:** `$this->app->halt($code, $message)` or return after setting response. For APIs, JSON error body + status is fine.
 7. **Constructor injection only** for dependencies (`Config`, `SimplePdo`, `Session`, etc.). Register shared services in `app/config/services.php`.

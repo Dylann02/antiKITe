@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -47,6 +47,27 @@
         ul.posts { list-style: none; padding: 0; margin: 0; }
         ul.posts li { padding: 0.75rem 0; border-bottom: 1px solid var(--border); }
         ul.posts li:last-child { border-bottom: none; }
+        .auth-card { max-width: 460px; margin: 2rem auto; }
+        .auth-card form { display: grid; gap: 0.65rem; }
+        .auth-card input {
+            width: 100%;
+            padding: 0.7rem;
+            border: 1px solid var(--border);
+            border-radius: 5px;
+            background: #0b1018;
+            color: var(--text);
+        }
+        button {
+            border: 0;
+            border-radius: 5px;
+            padding: 0.65rem 0.9rem;
+            color: white;
+            background: var(--accent);
+            cursor: pointer;
+            font: inherit;
+        }
+        header button { padding: 0.3rem 0.6rem; }
+        .error { color: #ff8e8e; }
         code {
             background: #0b1018;
             padding: 0.15rem 0.4rem;
@@ -60,9 +81,18 @@
     <header>
         <div class="brand">FlightPHP</div>
         <nav>
-            <a href="{{ base_url }}">Home</a>
-            <a href="{{ base_url }}posts">Posts</a>
-            <a href="{{ base_url }}api/posts">API</a>
+        <a href="{{ base_url }}">Accueil</a>
+        <a href="{{ base_url }}posts">Articles privés</a>
+        <a href="{{ base_url }}api/posts">API privée</a>
+        {% if auth_user %}
+            <span>{{ auth_user.name }} ({{ auth_user.role }})</span>
+            <form action="{{ base_url }}logout" method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit">Déconnexion</button>
+            </form>
+        {% else %}
+            <a href="{{ base_url }}login">Connexion</a>
+        {% endif %}
         </nav>
     </header>
     <main>
