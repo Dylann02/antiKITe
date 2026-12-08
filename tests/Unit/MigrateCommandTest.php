@@ -8,6 +8,7 @@ use App\Command\MigrateCommand;
 use App\Utils\Config;
 use App\Utils\DatabaseFactory;
 use flight\database\SimplePdo;
+use PDO;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -128,6 +129,138 @@ class MigrateCommandTest extends TestCase
         // Second run should not re-apply (simulate tracking check)
         $names = $db->fetchAll('SELECT name FROM _migrations');
         $this->assertCount(2, $names);
+    }
+
+    public function testShopSchemaMigrationUpgradesLegacyUserTablesAndCreatesCommerceTables(): void
+    {
+        $db = new SimplePdo('sqlite::memory:', null, null, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        ]);
+        $db->exec('PRAGMA foreign_keys = ON');
+        $db->exec(
+            'CREATE TABLE roles (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE,
+                description TEXT
+            )'
+        );
+        $db->exec(
+            'CREATE TABLE users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nom TEXT NOT NULL,
+                prenom TEXT NOT NULL,
+                email TEXT NOT NULL UNIQUE,
+                password TEXT NOT NULL,
+                role_id INTEGER NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (role_id) REFERENCES roles(id)
+            )'
+        );
+        $db->runQuery('INSERT INTO roles (id, name) VALUES (?, ?)', [1, 'utilisateur']);
+        $db->runQuery(
+            'INSERT INTO users (id, nom, prenom, email, password, role_id) VALUES (?, ?, ?, ?, ?, ?)',
+            [5, 'Test', 'Compte', 'test@example.test', 'hash-preserved', 1]
+        );
+
+        $migrationPath = dirname(__DIR__, 2) . '/migrations/20261208110500_complete_shop_schema.sql';
+        $sql = file_get_contents($migrationPath);
+        $this->assertNotFalse($sql);
+        foreach ($this->splitSql($sql) as $statement) {
+            $db->exec($statement);
+        }
+
+        $tables = $db->fetchColumn(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+        );
+        foreach (['adresse', 'categorie', 'commande', 'detail_commande', 'detail_panier', 'panier', 'produit', 'role'] as $table) {
+            $this->assertContains($table, $tables);
+        }
+        $this->assertNotContains('roles', $tables);
+        $this->assertSame('hash-preserved', $db->fetchField('SELECT password_hash FROM users WHERE id = ?', [5]));
+        $this->assertSame('utilisateur', $db->fetchField('SELECT libelle FROM role WHERE id = ?', [1]));
+
+        $userColumns = [];
+        foreach ($db->fetchAll('PRAGMA table_info(users)') as $column) {
+            $data = is_array($column) ? $column : $column->getData();
+            $userColumns[] = $data['name'];
+        }
+        $this->assertContains('password_hash', $userColumns);
+        $this->assertContains('telephone', $userColumns);
+        $this->assertNotContains('password', $userColumns);
+    }
+
+    public function testDemoCatalogueMigrationSeedsProductsAndCanBeReapplied(): void
+    {
+        $db = new SimplePdo('sqlite::memory:', null, null, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        ]);
+        $db->exec('CREATE TABLE role (id INTEGER PRIMARY KEY, libelle TEXT NOT NULL)');
+        $db->exec('CREATE TABLE users (id INTEGER PRIMARY KEY, role_id INTEGER NOT NULL)');
+        $db->exec('CREATE TABLE categorie (id INTEGER PRIMARY KEY AUTOINCREMENT, libelle TEXT NOT NULL)');
+        $db->exec(
+            'CREATE TABLE produit (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nom TEXT NOT NULL,
+                description TEXT,
+                image TEXT,
+                prix DECIMAL(10, 2) NOT NULL,
+                stock INTEGER NOT NULL,
+                epoque TEXT,
+                etat TEXT,
+                categorie_id INTEGER NOT NULL,
+                actif BOOLEAN NOT NULL,
+                created_by INTEGER NOT NULL
+            )'
+        );
+        $db->runQuery('INSERT INTO role (id, libelle) VALUES (?, ?)', [4, 'admin']);
+        $db->runQuery('INSERT INTO users (id, role_id) VALUES (?, ?)', [4, 4]);
+
+        $migrationPath = dirname(__DIR__, 2) . '/migrations/20261208111500_seed_demo_catalogue.sql';
+        $sql = file_get_contents($migrationPath);
+        $this->assertNotFalse($sql);
+        $statements = $this->splitSql($sql);
+        foreach ($statements as $statement) {
+            $db->exec($statement);
+        }
+        foreach ($statements as $statement) {
+            $db->exec($statement);
+        }
+
+        $this->assertSame(7, (int) $db->fetchField('SELECT COUNT(*) FROM categorie'));
+        $this->assertSame(8, (int) $db->fetchField('SELECT COUNT(*) FROM produit'));
+        $this->assertSame(1850.0, (float) $db->fetchField(
+            'SELECT prix FROM produit WHERE nom = ?',
+            ['Pendule cartel Louis XV']
+        ));
+    }
+
+    public function testProductImageMigrationAddsNullableUrlimageColumn(): void
+    {
+        $db = new SimplePdo('sqlite::memory:', null, null, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        ]);
+        $db->exec('CREATE TABLE produit (id INTEGER PRIMARY KEY, nom TEXT NOT NULL, image TEXT)');
+
+        $migrationPath = dirname(__DIR__, 2) . '/migrations/20261208113717_add_product_image_url.sql';
+        $sql = file_get_contents($migrationPath);
+        $this->assertNotFalse($sql);
+        foreach ($this->splitSql($sql) as $statement) {
+            $db->exec($statement);
+        }
+
+        $db->runQuery('INSERT INTO produit (id, nom, image, urlimage) VALUES (?, ?, ?, ?)', [
+            1,
+            'Pendule test',
+            null,
+            'assets/images/pendule.jpg',
+        ]);
+        $this->assertSame(
+            'assets/images/pendule.jpg',
+            $db->fetchField('SELECT urlimage FROM produit WHERE id = ?', [1])
+        );
     }
 
 

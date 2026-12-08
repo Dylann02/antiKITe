@@ -8,7 +8,7 @@ adresse(id, user_id → users, rue, ville, code_postal, pays)
 
 categorie(id, libelle)
 
-produit(id, nom, description, image, prix DECIMAL, stock,
+produit(id, nom, description, image, urlimage, prix DECIMAL, stock,
         epoque, etat, categorie_id → categorie,
         actif BOOLEAN, created_by → users, created_at)
 

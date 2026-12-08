@@ -34,12 +34,27 @@ class PhpViewTest extends TestCase
             ['shop/manager', 'gestionnaire', 'gestionnaire'],
             ['shop/admin', 'admin', 'admin'],
         ] as [$template, $role, $currentPage]) {
-            $html = $view->fetch($template, [
+            $viewData = [
                 'baseUrl' => '/',
-                'authUser' => ['name' => 'Compte test', 'role' => $role],
+                'authUser' => ['id' => 7, 'name' => 'Compte test', 'role' => $role],
                 'csrfToken' => 'test-token',
                 'currentPage' => $currentPage,
-            ]);
+            ];
+            if ($template === 'shop/catalogue') {
+                $viewData['products'] = [];
+            }
+            if ($template === 'shop/basket') {
+                $viewData += [
+                    'basketId' => null,
+                    'items' => [],
+                    'itemCount' => 0,
+                    'subtotal' => 0.0,
+                    'shippingCost' => 0.0,
+                    'total' => 0.0,
+                    'address' => null,
+                ];
+            }
+            $html = $view->fetch($template, $viewData);
 
             $this->assertStringContainsString('<!DOCTYPE html>', $html);
             $this->assertStringContainsString('/assets/css/app.css', $html);
@@ -75,5 +90,86 @@ class PhpViewTest extends TestCase
         $data['showDemoCredentials'] = false;
         $login = $view->fetch('auth/login', $data);
         $this->assertStringNotContainsString('visiteur@example.test', $login);
+    }
+
+    public function testBasketViewRendersDynamicValuesAndEscapesProductNames(): void
+    {
+        $view = new View(dirname(__DIR__, 2) . '/app/views');
+        $view->extension = '.php';
+        $view->restrictToPath = true;
+
+        $html = $view->fetch('shop/basket', [
+            'baseUrl' => '/',
+            'authUser' => ['id' => 7, 'name' => 'Compte test', 'role' => 'utilisateur'],
+            'csrfToken' => 'test-token',
+            'currentPage' => 'panier',
+            'basketId' => 9,
+            'items' => [[
+                'productId' => 1,
+                'name' => '<script>alert(1)</script>',
+                'urlimage' => 'assets/images/pendule.jpg',
+                'epoque' => 'XVIIIe',
+                'quantity' => 2,
+                'unitPrice' => 12.5,
+                'subtotal' => 25.0,
+            ]],
+            'itemCount' => 2,
+            'subtotal' => 25.0,
+            'shippingCost' => 85.0,
+            'total' => 110.0,
+            'address' => [
+                'nom' => 'Delacroix',
+                'prenom' => 'Claire',
+                'telephone' => null,
+                'rue' => '14 Rue de Turenne',
+                'ville' => 'Paris',
+                'code_postal' => '75004',
+                'pays' => 'France',
+            ],
+        ]);
+
+        $this->assertStringContainsString('PAN-009', $html);
+        $this->assertStringContainsString('&lt;script&gt;alert(1)&lt;/script&gt;', $html);
+        $this->assertStringNotContainsString('<script>alert(1)</script>', $html);
+        $this->assertStringContainsString('25,00 €', $html);
+        $this->assertStringContainsString('110,00 €', $html);
+        $this->assertStringContainsString('14 Rue de Turenne', $html);
+        $this->assertStringContainsString('src="/assets/images/pendule.jpg"', $html);
+    }
+
+    public function testCatalogueViewRendersProductsAndOnlyOffersCartActionsToUsers(): void
+    {
+        $view = new View(dirname(__DIR__, 2) . '/app/views');
+        $view->extension = '.php';
+        $view->restrictToPath = true;
+        $product = [
+            'id' => 3,
+            'name' => '<script>alert(1)</script>',
+            'description' => null,
+            'image' => null,
+            'urlimage' => 'assets/images/pendule.jpg',
+            'price' => 640.0,
+            'stock' => 2,
+            'epoque' => '1925',
+            'etat' => 'Bon état',
+            'category' => 'Luminaires',
+        ];
+        $data = [
+            'baseUrl' => '/',
+            'authUser' => ['id' => 7, 'name' => 'Compte test', 'role' => 'utilisateur'],
+            'csrfToken' => 'test-token',
+            'currentPage' => 'catalogue',
+            'products' => [$product],
+        ];
+
+        $html = $view->fetch('shop/catalogue', $data);
+        $this->assertStringContainsString('&lt;script&gt;alert(1)&lt;/script&gt;', $html);
+        $this->assertStringNotContainsString('<script>alert(1)</script>', $html);
+        $this->assertStringContainsString('name="product_id" value="3"', $html);
+        $this->assertStringContainsString('/panier/ajouter', $html);
+
+        $data['authUser']['role'] = 'visiteur';
+        $html = $view->fetch('shop/catalogue', $data);
+        $this->assertStringNotContainsString('/panier/ajouter', $html);
     }
 }

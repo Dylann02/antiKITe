@@ -1,0 +1,1 @@
+ALTER TABLE `produit` ADD COLUMN `urlimage` VARCHAR(2048) NULL;

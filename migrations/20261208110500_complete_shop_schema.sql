@@ -1,0 +1,77 @@
+ALTER TABLE roles RENAME TO role;
+ALTER TABLE role RENAME COLUMN name TO libelle;
+ALTER TABLE users RENAME COLUMN password TO password_hash;
+ALTER TABLE users ADD COLUMN telephone TEXT;
+
+CREATE TABLE IF NOT EXISTS adresse (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    rue TEXT NOT NULL,
+    ville TEXT NOT NULL,
+    code_postal TEXT NOT NULL,
+    pays TEXT NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS categorie (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    libelle TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS produit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nom TEXT NOT NULL,
+    description TEXT,
+    image TEXT,
+    prix DECIMAL(10, 2) NOT NULL,
+    stock INTEGER NOT NULL DEFAULT 0,
+    epoque TEXT,
+    etat TEXT,
+    categorie_id INTEGER NOT NULL,
+    actif BOOLEAN NOT NULL DEFAULT 1,
+    created_by INTEGER NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (categorie_id) REFERENCES categorie(id),
+    FOREIGN KEY (created_by) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS panier (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL UNIQUE,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS detail_panier (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    panier_id INTEGER NOT NULL,
+    produit_id INTEGER NOT NULL,
+    quantite INTEGER NOT NULL DEFAULT 1,
+    UNIQUE (panier_id, produit_id),
+    FOREIGN KEY (panier_id) REFERENCES panier(id),
+    FOREIGN KEY (produit_id) REFERENCES produit(id)
+);
+
+CREATE TABLE IF NOT EXISTS commande (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    adresse_id INTEGER NOT NULL,
+    total DECIMAL(10, 2) NOT NULL,
+    statut TEXT NOT NULL,
+    date_commande DATETIME DEFAULT CURRENT_TIMESTAMP,
+    gestionnaire_id INTEGER,
+    date_validation DATETIME,
+    FOREIGN KEY (user_id) REFERENCES users(id),
+    FOREIGN KEY (adresse_id) REFERENCES adresse(id),
+    FOREIGN KEY (gestionnaire_id) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS detail_commande (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    commande_id INTEGER NOT NULL,
+    produit_id INTEGER NOT NULL,
+    quantite INTEGER NOT NULL,
+    prix_unitaire DECIMAL(10, 2) NOT NULL,
+    FOREIGN KEY (commande_id) REFERENCES commande(id),
+    FOREIGN KEY (produit_id) REFERENCES produit(id)
+);

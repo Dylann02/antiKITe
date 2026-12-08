@@ -22,9 +22,9 @@ final class AuthService
     public function authenticate(string $email, string $password): ?array
     {
         $user = $this->db->fetchRow(
-            'SELECT users.id, users.nom, users.prenom, users.email, users.password, roles.name AS role
+            'SELECT users.id, users.nom, users.prenom, users.email, users.password_hash, role.libelle AS role
              FROM users
-             INNER JOIN roles ON roles.id = users.role_id
+             INNER JOIN role ON role.id = users.role_id
              WHERE users.email = ?',
             [strtolower(trim($email))]
         );
@@ -34,11 +34,11 @@ final class AuthService
         }
 
         $data = $user->getData();
-        if (!isset($data['password'], $data['id'], $data['email'], $data['role'])) {
+        if (!isset($data['password_hash'], $data['id'], $data['email'], $data['role'])) {
             return null;
         }
 
-        if (!is_string($data['password']) || !password_verify($password, $data['password'])) {
+        if (!is_string($data['password_hash']) || !password_verify($password, $data['password_hash'])) {
             return null;
         }
 

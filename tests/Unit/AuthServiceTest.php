@@ -21,9 +21,9 @@ class AuthServiceTest extends TestCase
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         ]);
         $this->db->exec(
-            'CREATE TABLE roles (
+            'CREATE TABLE role (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL UNIQUE,
+                libelle TEXT NOT NULL UNIQUE,
                 description TEXT
             )'
         );
@@ -33,13 +33,13 @@ class AuthServiceTest extends TestCase
                 nom TEXT NOT NULL,
                 prenom TEXT NOT NULL,
                 email TEXT NOT NULL UNIQUE,
-                password TEXT NOT NULL,
+                password_hash TEXT NOT NULL,
                 role_id INTEGER NOT NULL
             )'
         );
-        $this->db->runQuery('INSERT INTO roles (id, name) VALUES (?, ?)', [1, 'gestionnaire']);
+        $this->db->runQuery('INSERT INTO role (id, libelle) VALUES (?, ?)', [1, 'gestionnaire']);
         $this->db->runQuery(
-            'INSERT INTO users (id, nom, prenom, email, password, role_id) VALUES (?, ?, ?, ?, ?, ?)',
+            'INSERT INTO users (id, nom, prenom, email, password_hash, role_id) VALUES (?, ?, ?, ?, ?, ?)',
             [3, 'Gestionnaire', 'Compte', 'gestionnaire@example.test', password_hash('test', PASSWORD_DEFAULT), 1]
         );
     }

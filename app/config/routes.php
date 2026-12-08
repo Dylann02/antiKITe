@@ -31,6 +31,9 @@ $router->group('', function (Router $router) use ($config) {
 
         $router->group('/panier', function (Router $router) {
             $router->get('', [ShopPagesController::class, 'basket']);
+            $router->post('/ajouter', [ShopPagesController::class, 'addToBasket']);
+            $router->post('/quantite', [ShopPagesController::class, 'updateBasketQuantity']);
+            $router->post('/retirer', [ShopPagesController::class, 'removeFromBasket']);
         }, [BasketAccessMiddleware::class]);
 
         $router->group('/gestionnaire', function (Router $router) {
