@@ -50,16 +50,17 @@ That step copies `config_sample.php` → `config.php`, `.env.example` → `.env`
 composer start
 # → http://localhost:8000
 
-# Sample data (posts table + ActiveRecord example)
+# Database setup and demo login accounts
 php runway migrate
 # → http://localhost:8000/login
 ```
 
 The migration creates demo accounts for `visiteur@example.test`, `utilisateur@example.test`,
 `gestionnaire@example.test`, and `admin@example.test`; their shared demo password is `test`.
-Passwords are stored as hashes. These public demo credentials are for local testing only:
-replace them before deploying. The home page is public, while `/posts` and `/api/posts`
-require a logged-in utilisateur, gestionnaire, or admin; the visiteur role only has public access.
+Passwords are stored as hashes. These demo credentials are for local testing only:
+replace them before deploying. The catalogue is available to every role, while `/panier`
+is restricted to `utilisateur`, `/gestionnaire` to `gestionnaire`, and `/admin` to `admin`.
+These screens currently use static demonstration data.
 
 ### Docker
 
@@ -93,9 +94,10 @@ project-root/
 │   ├── Middleware/       # App\Middleware\* + AGENTS.md
 │   ├── Model/            # App\Model\* + AGENTS.md
 │   ├── commands/         # Runway CLI + AGENTS.md
-│   ├── views/            # Twig + AGENTS.md
+│   ├── views/            # PHP templates + AGENTS.md
 │   ├── cache/
 │   └── log/
+├── public/assets/        # CSS and other public static assets
 ├── migrations/           # SQL + AGENTS.md
 └── tests/                # PHPUnit + AGENTS.md
 ```
@@ -110,10 +112,12 @@ You do not need an AI tool. The loop is:
 
 1. **Route** — add a line in `app/config/routes.php`
 2. **Controller** — class under `app/Controller/` with constructor injection
-3. **View or JSON** — Twig under `app/views/`, or `$this->app->json(...)`
+3. **View or JSON** — PHP/HTML under `app/views/`, CSS under `public/assets/`, or `$this->app->json(...)`
 4. **Database (optional)** — migration in `migrations/`, model under `app/Model/`, inject `SimplePdo`
 
 ### Minimal controller
+
+Create the corresponding PHP view at `app/views/hello.php`.
 
 ```php
 namespace App\Controller;
@@ -131,7 +135,7 @@ class HelloController
 
     public function index(): void
     {
-        $this->app->render('welcome', [
+        $this->app->render('hello', [
             'message' => 'Hello from a controller',
         ]);
     }
@@ -185,7 +189,7 @@ Only rely on commands that actually appear in `php runway --help` for your insta
 |---------|--------|------------------|
 | Framework | [flightphp/core](https://docs.flightphp.com) (`Engine`, `SimplePdo`) | Long-term Flight APIs |
 | DI | [Dice](https://docs.flightphp.com/en/v3/learn/dependency-injection-container) + Engine substitutions | Testable controllers; official DI pattern |
-| Views | [Twig](https://twig.symfony.com/) | Twig templates use `.html` filenames; `$app->render()` maps to Twig |
+| Views | Flight's native PHP view engine | PHP templates under `app/views/`; keep CSS in `public/assets/` |
 | Models | [ActiveRecord](https://docs.flightphp.com/awesome-plugins/active-record) | One model story |
 | DB connection | [`SimplePdo`](https://docs.flightphp.com/en/v3/learn/simple-pdo) | Preferred over deprecated PdoWrapper |
 | Sessions | [flightphp/session](https://docs.flightphp.com/awesome-plugins/session) | Injectable; avoid raw `$_SESSION` |
@@ -206,7 +210,7 @@ Docs teach the **framework**. The skeleton fixes an **application shape** so cop
 | App handle | `Flight::…` static facade | Inject `flight\Engine $app` in controllers/middleware; bootstrap may still call `Flight::app()` |
 | Controllers | Various namespaces / ad hoc classes | `App\Controller\…` → `app/Controller/` |
 | Routing file | Inline in index or mixed | All HTTP routes in `app/config/routes.php` |
-| Views | Built-in PHP views, Latte examples, etc. | **Twig only**, with `.html` files under `app/views/`; `$app->render('name', $data)` |
+| Views | Built-in PHP views, Latte examples, etc. | **Native PHP views** under `app/views/*.php`; `$app->render('name', $data)` |
 | Database helper | Older **PdoWrapper** examples still around | **`SimplePdo`** (PdoWrapper is deprecated as of core 3.18) |
 | Models | Raw SQL, or ActiveRecord in plugin docs | ActiveRecord under `App\Model\`; connection is SimplePdo |
 | Config | Arrays, env snippets, register() | Literal `config.php` + `.env` overlay; inject `App\Utils\Config` |
@@ -218,7 +222,7 @@ Docs teach the **framework**. The skeleton fixes an **application shape** so cop
 1. Learn the API from docs (`request()`, `json()`, `route` patterns, middleware `before`, ActiveRecord methods, SimplePdo helpers).
 2. Place new code in this tree (`Controller`, `Middleware`, `Model`, `views`, `routes.php`, `services.php`).
 3. Prefer constructor injection over new static `Flight::` calls inside app classes.
-4. If a doc example uses `Flight::db()` or `Flight::render()`, the equivalent here is usually injected `SimplePdo` / `$this->app->render()` (render is already mapped to Twig).
+4. If a doc example uses `Flight::db()` or `Flight::render()`, the equivalent here is usually injected `SimplePdo` / `$this->app->render()`.
 
 **Where docs and skeleton already agree**
 
@@ -226,7 +230,7 @@ Flight’s own [unit testing guide](https://docs.flightphp.com/en/v3/guides/unit
 
 **Docs site updates**
 
-Install / structure pages on docs.flightphp.com should stay in sync with this README (especially `App\` namespaces and Twig/SimplePdo defaults) whenever the skeleton ships a breaking layout change. Until then, **this README is the source of truth for create-project layout**.
+Install / structure pages on docs.flightphp.com should stay in sync with this README (especially `App\` namespaces and PHP view/SimplePdo defaults) whenever the skeleton ships a breaking layout change. Until then, **this README is the source of truth for create-project layout**.
 
 ---
 
@@ -239,7 +243,7 @@ This repo standardizes on the open **`AGENTS.md`** convention only (no separate 
 | File | Role |
 |------|------|
 | **[AGENTS.md](AGENTS.md)** | Root rules + **routing table** to scoped files |
-| **`app/**/AGENTS.md`**, **`migrations/AGENTS.md`**, **`tests/AGENTS.md`** | Light, area-specific tips (controllers, Twig, Runway, …) loaded when working in that tree |
+| **`app/**/AGENTS.md`**, **`migrations/AGENTS.md`**, **`tests/AGENTS.md`** | Light, area-specific tips (controllers, PHP views, Runway, …) loaded when working in that tree |
 | **[SECURITY.md](SECURITY.md)** | Secrets, headers, XSS/SQL, reporting — keep security deliberate and separate |
 
 If you use an AI assistant:
@@ -250,7 +254,7 @@ If you use an AI assistant:
 4. **Project AGENTS / SECURITY win** over generic training data.
 5. After application-code changes: add/update unit tests and run **`composer check`** (PHPUnit + PHPStan level 8).
 
-Hand-written and AI-generated code should look the same: one controller style, one config path, one view layer.
+Hand-written and AI-generated code should look the same: one controller style, one config path, one PHP view layer.
 
 ---
 
@@ -258,7 +262,7 @@ Hand-written and AI-generated code should look the same: one controller style, o
 
 1. Add a route in `app/config/routes.php`
 2. Add `app/Controller/YourController.php` (constructor injection)
-3. Add a Twig template under `app/views/` **or** return JSON from the controller
+3. Add a PHP/HTML view under `app/views/` **or** return JSON from the controller
 4. For DB: SQL file in `migrations/` (`.sql` for SQLite, `.mysql.sql` for MySQL), `php runway migrate`, model in `app/Model/`, inject `SimplePdo`
 5. After code changes: add/update tests, then run `composer check` (PHPUnit + PHPStan level 8)
 

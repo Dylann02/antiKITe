@@ -22,7 +22,7 @@ For apps **you** deploy from this skeleton, you own runtime security (hosting, T
 |----|--------|
 | Put secrets in **`.env`** (gitignored) or the real environment | Commit passwords, API keys, session encryption keys, or private tokens |
 | Keep `config.php` defaults empty for passwords | Use `runway config:set` to write real production secrets into a file you commit |
-| Use `App\Utils\Config` after bootstrap merge | Read `$_ENV` / `getenv` inside controllers, middleware, models, or Twig |
+| Use `App\Utils\Config` after bootstrap merge | Read `$_ENV` / `getenv` inside controllers, middleware, models, or views |
 | Put `$_ENV[...]` expressions only in the env loader / merge map | Put `$_ENV` expressions inside `config.php` (Runway rewrites them to literals and can bake secrets into the file) |
 
 `.env` and `app/config/config.php` are gitignored for local copies; **`config_sample.php` and `.env.example` must never contain real credentials**.
@@ -51,7 +51,7 @@ When adding pages with third-party scripts, styles, or iframes, **update CSP del
 ### CSP nonce
 
 - Bootstrap generates `csp_nonce` per request and stores it on the Engine.
-- Twig gets `csp_nonce` as a global; use it on inline `<script>` / `<style>` if you add any.
+- Use the nonce stored on the Engine for any required inline `<script>` / `<style>`.
 - Prefer external assets under `public/` with `'self'` over large inline blocks.
 
 ---
@@ -59,8 +59,8 @@ When adding pages with third-party scripts, styles, or iframes, **update CSP del
 ## Input, output, and XSS
 
 - Read input via **`$app->request()`** (query, data, cookies) — not `$_GET` / `$_POST` / `$_COOKIE` in app code.
-- **Twig auto-escapes** by default — do not use `|raw` / unescaped output unless the content is trusted and you understand the risk.
-- Bootstrap sets **`flight.views.restrict_to_path` to `true`** so Flight's native `View` cannot include templates outside `flight.views.path`. Twig's `FilesystemLoader` already roots at `app/views/`. Do not turn this off without a documented reason.
+- **PHP views do not auto-escape.** Escape dynamic output with `htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')`.
+- Bootstrap sets **`flight.views.restrict_to_path` to `true`** so Flight's native `View` cannot include templates outside `flight.views.path`. Do not turn this off without a documented reason.
 - Bootstrap also sets **`flight.allow_method_override` to `false`**. Only re-enable it if you need HTML forms to spoof `PUT`/`DELETE` via `_method`.
 - For JSON APIs, do not reflect unsanitized input into HTML elsewhere without escaping.
 - Validate and authorize **server-side**; never trust client-only checks.
@@ -86,7 +86,7 @@ When adding pages with third-party scripts, styles, or iframes, **update CSP del
 
 ## Dependencies and debug mode
 
-- Keep Composer dependencies updated; review advisories for `flightphp/*`, Twig, Tracy, etc.
+- Keep Composer dependencies updated; review advisories for `flightphp/*`, Tracy, etc.
 - **`app.debug` / Tracy** must be **off in production** (`APP_DEBUG=false` / non-development env). Debug bars and stack traces leak internals.
 - Do not enable Tracy “show bar” on public production hosts.
 

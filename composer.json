@@ -30,8 +30,7 @@
         "flightphp/active-record": "^0.7",
         "flightphp/session": "^0.3",
         "level-2/dice": "^4.0",
-        "tracy/tracy": "^2.9",
-        "twig/twig": "^2.15 || ^3.0"
+        "tracy/tracy": "^2.9"
     },
     "require-dev": {
         "flightphp/tracy-extensions": "^0.1 || ^0.2",
@@ -68,7 +67,7 @@
             "@php -r \"if (!file_exists('app/config/config.php')) { copy('app/config/config_sample.php', 'app/config/config.php'); }\"",
             "@php -r \"if (!file_exists('.env') && file_exists('.env.example')) { copy('.env.example', '.env'); }\"",
             "@php -r \"if (!file_exists('.runway-config.json')) { file_put_contents('.runway-config.json', json_encode(['index_root' => 'public/index.php', 'app_root' => 'app/'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . PHP_EOL); }\"",
-            "@php -r \"@mkdir('app/cache', 0775, true); @mkdir('app/cache/twig', 0775, true); @mkdir('app/log', 0775, true);\""
+            "@php -r \"@mkdir('app/cache', 0775, true); @mkdir('app/log', 0775, true);\""
         ]
     }
 }

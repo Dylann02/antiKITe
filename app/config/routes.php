@@ -8,31 +8,37 @@
  * @var \App\Utils\Config $config
  */
 
-use App\Controller\HomeController;
-use App\Controller\PostController;
 use App\Controller\AuthController;
+use App\Controller\ShopPagesController;
+use App\Middleware\AdminAccessMiddleware;
 use App\Middleware\AuthMiddleware;
+use App\Middleware\BasketAccessMiddleware;
+use App\Middleware\ManagerAccessMiddleware;
 use App\Middleware\SecurityHeadersMiddleware;
 use App\Utils\DatabaseFactory;
 use flight\net\Router;
 
 $router->group('', function (Router $router) use ($config) {
-    $router->get('/', [HomeController::class, 'index']);
-
-    // Login and private demo routes require the database.
     if (DatabaseFactory::isEnabled($config)) {
+        $router->get('/', [AuthController::class, 'showLogin']);
         $router->get('/login', [AuthController::class, 'showLogin']);
         $router->post('/login', [AuthController::class, 'login']);
         $router->post('/logout', [AuthController::class, 'logout']);
 
-        $router->group('', function (Router $router) {
-            $router->get('/posts', [PostController::class, 'index']);
-            $router->get('/posts/@id:[0-9]+', [PostController::class, 'show']);
-
-            $router->group('/api', function (Router $router) {
-                $router->get('/posts', [PostController::class, 'apiIndex']);
-                $router->get('/posts/@id:[0-9]+', [PostController::class, 'apiShow']);
-            });
+        $router->group('/catalogue', function (Router $router) {
+            $router->get('', [ShopPagesController::class, 'catalogue']);
         }, [AuthMiddleware::class]);
+
+        $router->group('/panier', function (Router $router) {
+            $router->get('', [ShopPagesController::class, 'basket']);
+        }, [BasketAccessMiddleware::class]);
+
+        $router->group('/gestionnaire', function (Router $router) {
+            $router->get('', [ShopPagesController::class, 'manager']);
+        }, [ManagerAccessMiddleware::class]);
+
+        $router->group('/admin', function (Router $router) {
+            $router->get('', [ShopPagesController::class, 'admin']);
+        }, [AdminAccessMiddleware::class]);
     }
 }, [SecurityHeadersMiddleware::class]);

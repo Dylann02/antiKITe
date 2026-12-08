@@ -1,0 +1,262 @@
+        :root {
+            color-scheme: light;
+            --primary: #000000;
+            --primary-container: #1c1b1b;
+            --secondary: #5f5e5b;
+            --accent: #1d4ed8;
+            --surface: #f9f9f8;
+            --surface-container: #eeeeed;
+            --outline: #c4c7c7;
+            --muted: #747878;
+            --success: #166534;
+            --warning: #92400e;
+            --error: #ba1a1a;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            min-width: 320px;
+            min-height: 100vh;
+            margin: 0;
+            background: var(--surface);
+            color: var(--primary);
+            font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        a { color: inherit; text-decoration: none; }
+        button, input, select, textarea { font: inherit; }
+        button, .button { cursor: pointer; }
+
+        .mono, .eyebrow, .brand small, .product-code, .stock, .table-heading, footer {
+            font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+        }
+
+        .topbar {
+            display: flex;
+            min-height: 68px;
+            align-items: center;
+            justify-content: space-between;
+            gap: 20px;
+            padding: 10px max(24px, calc((100% - 1440px) / 2));
+            border-bottom: 1px solid var(--outline);
+            background: #fff;
+        }
+
+        .brand {
+            display: flex;
+            min-width: 205px;
+            flex-direction: column;
+            line-height: 1.2;
+        }
+
+        .brand strong { font-size: 18px; letter-spacing: -0.04em; }
+        .brand small { margin-top: 4px; color: var(--muted); font-size: 9px; letter-spacing: 0.08em; }
+        nav { display: flex; align-items: center; gap: 22px; }
+        .nav-link { padding: 10px 0; border-bottom: 2px solid transparent; font-size: 13px; }
+        .nav-link[aria-current="page"] { border-color: var(--primary); font-weight: 700; }
+
+        .account {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            white-space: nowrap;
+        }
+
+        .role-label {
+            padding: 4px 7px;
+            border: 1px solid var(--outline);
+            border-radius: 2px;
+            font-family: "IBM Plex Mono", ui-monospace, monospace;
+            font-size: 9px;
+            letter-spacing: 0.05em;
+        }
+
+        .account-name { font-size: 11px; }
+        .logout-form { margin: 0; }
+        .logout-button { padding: 5px 8px; border: 1px solid var(--outline); background: white; font-size: 11px; }
+
+        main { width: min(1440px, calc(100% - 48px)); min-height: calc(100vh - 128px); margin: 0 auto; padding: 26px 0 42px; }
+
+        .page-heading {
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 24px;
+            margin-bottom: 22px;
+            padding-bottom: 18px;
+            border-bottom: 1px solid var(--outline);
+        }
+
+        .page-heading h1 { margin: 2px 0 4px; font-size: clamp(24px, 3vw, 32px); line-height: 1.15; letter-spacing: -0.04em; }
+        .page-heading p { max-width: 620px; margin: 0; color: var(--secondary); }
+        .eyebrow { margin: 0 0 5px !important; color: var(--muted) !important; font-size: 10px; letter-spacing: 0.07em; text-transform: uppercase; }
+        .subheading { color: var(--secondary); }
+
+        .filter-form { display: flex; align-items: flex-end; gap: 12px; }
+        .field { display: grid; gap: 5px; }
+        .field label { font-size: 11px; font-weight: 600; }
+        .field input, .field select, .field textarea {
+            min-height: 38px;
+            padding: 8px 10px;
+            border: 1px solid var(--outline);
+            border-radius: 0;
+            background: #fff;
+            color: var(--primary);
+        }
+        .field textarea { min-height: 78px; resize: vertical; }
+        .field input:focus, .field select:focus, .field textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+        .search-field { min-width: 260px; }
+
+        .button {
+            display: inline-flex;
+            min-height: 36px;
+            align-items: center;
+            justify-content: center;
+            padding: 8px 12px;
+            border: 1px solid var(--primary);
+            background: var(--primary);
+            color: #fff;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .button:hover { background: var(--primary-container); }
+        .button-secondary { border-color: var(--outline); background: #fff; color: var(--primary); }
+        .button-secondary:hover { background: var(--surface-container); }
+
+        .product-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+        .product-card { min-width: 0; border: 1px solid var(--outline); background: #fff; }
+        .product-card-header, .product-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; }
+        .product-card-header { border-bottom: 1px solid var(--surface-container); }
+        .product-code, .stock { color: var(--muted); font-size: 9px; text-transform: uppercase; }
+        .product-art {
+            display: grid;
+            height: 190px;
+            place-items: center;
+            overflow: hidden;
+            background: var(--surface-container);
+            font-size: 76px;
+        }
+        .product-card-body { min-height: 76px; padding: 10px; border-top: 1px solid var(--outline); }
+        .product-card h2 { margin: 0 0 3px; font-size: 13px; line-height: 1.3; }
+        .product-card-body p { margin: 0; color: var(--muted); font-size: 10px; }
+        .product-card-footer { border-top: 1px solid var(--surface-container); }
+        .price { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; }
+        .add-button { min-height: 28px; padding: 4px 8px; font-size: 10px; }
+
+        .panel { border: 1px solid var(--outline); background: #fff; }
+        .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--outline); }
+        .panel-heading h2 { margin: 0; font-size: 16px; letter-spacing: -0.02em; }
+        .panel-body { padding: 16px; }
+        .panel + .panel { margin-top: 16px; }
+        .section-title { margin: 0 0 12px; font-size: 16px; }
+
+        .basket-layout { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(280px, 0.9fr); align-items: start; gap: 18px; }
+        .basket-table { width: 100%; border-collapse: collapse; }
+        .basket-table th, .basket-table td { padding: 10px 8px; border-bottom: 1px solid var(--surface-container); text-align: left; vertical-align: middle; }
+        .basket-table th { color: var(--muted); font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 9px; text-transform: uppercase; }
+        .basket-product { display: flex; min-width: 180px; align-items: center; gap: 10px; }
+        .basket-art { display: grid; width: 52px; height: 52px; flex: 0 0 52px; place-items: center; background: var(--surface-container); font-size: 26px; }
+        .basket-product strong { display: block; font-size: 11px; }
+        .basket-product small { color: var(--muted); font-size: 9px; }
+        .quantity { display: inline-flex; align-items: center; border: 1px solid var(--outline); }
+        .quantity span { min-width: 28px; padding: 4px 6px; text-align: center; }
+        .quantity button { width: 25px; padding: 4px; border: 0; background: #fff; }
+        .summary-row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 12px; }
+        .summary-total { margin-top: 5px; padding-top: 12px; border-top: 1px solid var(--outline); font-size: 14px; font-weight: 700; }
+        .address { margin: 8px 0 0; padding: 12px; background: var(--surface); color: var(--secondary); font-size: 11px; line-height: 1.7; }
+        .full-width { width: 100%; margin-top: 12px; }
+
+        .manager-layout { display: grid; grid-template-columns: minmax(300px, 0.85fr) minmax(0, 1.6fr); align-items: start; gap: 22px; }
+        .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+        .field-wide { grid-column: 1 / -1; }
+        .manager-stats, .metric-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+        .metric-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+        .metric-card { min-height: 90px; padding: 14px; border: 1px solid var(--outline); background: #fff; }
+        .metric-card span { display: block; color: var(--muted); font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 9px; text-transform: uppercase; }
+        .metric-card strong { display: block; margin: 4px 0; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 26px; line-height: 1.15; }
+        .metric-card small { color: var(--secondary); font-size: 10px; }
+
+        .table-wrap { width: 100%; overflow-x: auto; }
+        .data-table { width: 100%; border-collapse: collapse; white-space: nowrap; }
+        .data-table th, .data-table td { padding: 11px 9px; border-bottom: 1px solid var(--surface-container); text-align: left; }
+        .data-table th { color: var(--muted); font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 9px; font-weight: 500; text-transform: uppercase; }
+        .data-table td { font-size: 11px; }
+        .data-table tr:last-child td { border-bottom: 0; }
+        .status { display: inline-block; padding: 3px 6px; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 9px; text-transform: uppercase; }
+        .status-warning { background: #fef3c7; color: var(--warning); }
+        .status-success { background: #dcfce7; color: var(--success); }
+        .dashboard-layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 0.8fr); gap: 18px; }
+        .bar-row { display: grid; grid-template-columns: minmax(100px, 1fr) 2fr auto; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--surface-container); font-size: 11px; }
+        .bar { height: 8px; background: var(--surface-container); }
+        .bar span { display: block; height: 100%; background: var(--primary); }
+        .bar-fill-82 { width: 82%; }
+        .bar-fill-61 { width: 61%; }
+        .bar-fill-40 { width: 40%; }
+        .bar-fill-30 { width: 30%; }
+        .bar-row:last-child { border-bottom: 0; }
+
+        footer {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 14px max(24px, calc((100% - 1440px) / 2));
+            border-top: 1px solid var(--outline);
+            background: #fff;
+            color: var(--muted);
+            font-size: 9px;
+        }
+
+        .login-page { display: grid; min-height: 100vh; place-items: center; padding: 24px 16px; background: radial-gradient(circle at top right, #e1edfb 0, transparent 34%), var(--surface); }
+        .login-main { width: min(100%, 420px); min-height: 0; margin: 0; padding: 34px; border: 1px solid var(--outline); background: #fff; box-shadow: 0 18px 48px rgb(28 27 27 / 9%); }
+        .login-brand { margin: 0 0 26px !important; color: var(--accent) !important; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+        .login-main h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: -0.04em; }
+        .login-main > p:not(.login-brand) { margin: 0 0 22px; color: var(--secondary); }
+        .login-form p { margin: 0 0 16px; }
+        .login-form label { display: inline-block; margin-bottom: 6px; font-size: 12px; font-weight: 600; }
+        .login-form input { width: 100%; min-height: 42px; padding: 9px 11px; border: 1px solid var(--outline); background: #fff; }
+        .login-form input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+        .login-form button { width: 100%; min-height: 42px; margin-top: 4px; padding: 9px 14px; border: 1px solid var(--primary); background: var(--primary); color: #fff; font-weight: 600; }
+        .login-form button:hover { background: var(--primary-container); }
+        .login-error { padding: 10px; border: 1px solid #f1b6b6; background: #fef2f2; color: var(--error) !important; }
+        .login-logout { margin-top: 20px; }
+        .login-logout .button { width: 100%; }
+        .login-demo-accounts { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--surface-container); }
+        .login-demo-accounts h2 { margin: 0 0 10px; font-size: 13px; }
+        .login-demo-list { display: grid; gap: 6px; margin: 0; }
+        .login-demo-list div { display: flex; justify-content: space-between; gap: 10px; padding: 7px 8px; background: var(--surface); font-size: 10px; }
+        .login-demo-list dt { font-weight: 600; }
+        .login-demo-list dd { margin: 0; font-family: "IBM Plex Mono", ui-monospace, monospace; overflow-wrap: anywhere; text-align: right; }
+        .login-demo-password { margin: 10px 0 0; color: var(--secondary); font-size: 10px; }
+        .login-demo-password code { padding: 2px 4px; background: var(--surface-container); color: var(--primary); }
+
+        @media (max-width: 960px) {
+            .topbar { flex-wrap: wrap; }
+            .brand { min-width: 150px; }
+            nav { order: 3; width: 100%; justify-content: center; gap: 18px; }
+            .account { margin-left: auto; }
+            .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .manager-layout, .dashboard-layout { grid-template-columns: 1fr; }
+        }
+
+        @media (max-width: 640px) {
+            .topbar { padding: 10px 16px; }
+            nav { justify-content: flex-start; overflow-x: auto; gap: 18px; }
+            .account-name { display: none; }
+            main { width: calc(100% - 32px); padding-top: 20px; }
+            .page-heading { align-items: stretch; flex-direction: column; }
+            .filter-form { align-items: stretch; flex-direction: column; }
+            .search-field { min-width: 0; }
+            .product-grid { gap: 9px; }
+            .product-art { height: 135px; font-size: 55px; }
+            .product-card h2 { font-size: 11px; }
+            .basket-layout { grid-template-columns: 1fr; }
+            .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .manager-stats { gap: 7px; }
+            .metric-card { padding: 10px; }
+            .metric-card strong { font-size: 21px; }
+            footer { padding: 12px 16px; }
+            .login-main { padding: 26px 22px; }
+        }

@@ -1,11 +1,11 @@
 AntiKITe
 pour visiteur :
-    - afaka mijery ny produit(antiquite) izy genre liste anah antiquite izay iany n o hitany fa rehefa mio izy de lasa ->utilisateur 
+    - peut voir les listes des produit(antiquite)
 pour utilisateur :
-    - lsite iany koa fa miampy tsy aiko  hoe ataontsika bouton sa inona fa afaka ataony en favoris et aussi ajout au panier commande 
+    - liste et la possibilite de commander un produit et d'jouter un produit iou plusieur dans son panier
 pour gestionnaire:
     - gestion de commande de mety asina commande effectuer 
     - ajout de produit
 pour admin :
- - juste misuivrre anizay moubement zay 
+ - juste misuivrre le deroulement avec dasboard
 

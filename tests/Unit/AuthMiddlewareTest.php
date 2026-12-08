@@ -25,21 +25,21 @@ class AuthMiddlewareTest extends TestCase
         $this->assertFalse($middleware->before([]));
     }
 
-    public function testVisitorRoleCannotAccessPrivateRoutes(): void
+    public function testRoleOutsideAllowedListIsForbidden(): void
     {
-        $session = $this->createSession(['role' => 'visiteur']);
+        $session = $this->createSession(['role' => 'inconnu']);
         $app = $this->getMockBuilder(Engine::class)
             ->disableOriginalConstructor()
             ->addMethods(['redirect', 'halt'])
             ->getMock();
         $app->expects($this->never())->method('redirect');
-        $app->expects($this->once())->method('halt')->with(403, 'Accès réservé aux utilisateurs connectés.');
+        $app->expects($this->once())->method('halt')->with(403, 'Accès interdit pour ce rôle.');
 
         $middleware = new AuthMiddleware($app, $session);
         $this->assertFalse($middleware->before([]));
     }
 
-    public function testPrivateRolesAreAllowed(): void
+    public function testRoleInAllowedListCanAccessRoute(): void
     {
         $session = $this->createSession(['role' => 'admin']);
         $app = $this->getMockBuilder(Engine::class)

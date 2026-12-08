@@ -9,7 +9,7 @@ Read root [AGENTS.md](../../AGENTS.md) first. Security: [SECURITY.md](../../SECU
 | `bootstrap.php` | Load env, merge config, create Config, set flight.*, require services + routes, `$app->start()` |
 | `config_sample.php` | **Literal** defaults committed to git (template for create-project) |
 | `config.php` | Local copy (gitignored) — literals only |
-| `services.php` | Tracy, SimplePdo, Twig, Session, Dice + container handler |
+| `services.php` | Tracy, SimplePdo, Session, Dice + container handler |
 | `routes.php` | All HTTP routes |
 
 ## Nuances (easy to get wrong)
@@ -21,7 +21,7 @@ Read root [AGENTS.md](../../AGENTS.md) first. Security: [SECURITY.md](../../SECU
    - Web: `$app` is Engine, `$config` is `App\Utils\Config` → full wiring.
    - Runway CLI: `$config` is **array**, often **no** `$app` → **return early** (do not call `$config->isDebug()` on an array).
 5. **Dice:** always reassign `$container = $container->addRule(...)`. Always substitute `Engine::class => $app`.
-6. **Twig render map:** `$app->map('render', ...)` so controllers share one view path.
+6. **Views:** configure Flight's native PHP view path and `.php` extension in bootstrap; do not override the `render` method.
 7. **Routes:** use `[Class::class, 'method']` so the container builds controllers. Closures are OK for tiny demos but break the “one pattern” rule for real features.
 8. **New shared service:** add construct/substitution in `services.php`, then type-hint in controllers — do not `$app->set('foo', ...)` as a global bag for app logic.
 9. **New config key:** update `config_sample.php`, local `config.php` if needed, `.env.example` + `Config::ENV_MAP` if overridable by env.

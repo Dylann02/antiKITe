@@ -64,6 +64,17 @@ final class DatabaseFactory
                 throw new InvalidArgumentException('database.file_path is required for sqlite');
             }
 
+            $hasDrivePrefix = \strlen($path) > 2
+                && ctype_alpha($path[0])
+                && $path[1] === ':'
+                && ($path[2] === '/' || $path[2] === '\\');
+            $isAbsolute = $path[0] === '/'
+                || $path[0] === '\\'
+                || $hasDrivePrefix;
+            if (!$isAbsolute) {
+                $path = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . $path;
+            }
+
             $dir = dirname($path);
             if (!is_dir($dir)) {
                 mkdir($dir, 0775, true);

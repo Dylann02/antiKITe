@@ -6,6 +6,7 @@ namespace Tests\Unit;
 
 use App\Controller\AuthController;
 use App\Utils\AuthService;
+use App\Utils\Config;
 use flight\database\SimplePdo;
 use flight\Engine;
 use flight\Session;
@@ -16,11 +17,14 @@ use PHPUnit\Framework\TestCase;
 
 class AuthControllerTest extends TestCase
 {
-    public function testValidLoginRegeneratesSessionAndRedirectsByRole(): void
+    /**
+     * @dataProvider roleRedirectProvider
+     */
+    public function testValidLoginRegeneratesSessionAndRedirectsByRole(string $role, string $redirect): void
     {
         $request = new \stdClass();
         $request->data = new Collection([
-            'email' => 'admin@example.test',
+            'email' => $role . '@example.test',
             'password' => 'test',
             'csrf_token' => 'valid-token',
         ]);
@@ -30,10 +34,10 @@ class AuthControllerTest extends TestCase
         $session->expects($this->once())->method('regenerate')->with(true)->willReturnSelf();
         $session->expects($this->exactly(2))
             ->method('set')
-            ->willReturnCallback(function (string $key, $value) use ($session) {
+            ->willReturnCallback(function (string $key, $value) use ($session, $role) {
                 if ($key === 'auth_user') {
                     $this->assertIsArray($value);
-                    $this->assertSame('admin', $value['role'] ?? null);
+                    $this->assertSame($role, $value['role'] ?? null);
                 } elseif ($key !== 'csrf_token' || !is_string($value)) {
                     $this->fail('Unexpected session value.');
                 }
@@ -41,10 +45,23 @@ class AuthControllerTest extends TestCase
                 return $session;
             });
 
-        $app->expects($this->once())->method('redirect')->with('/posts');
+        $app->expects($this->once())->method('redirect')->with($redirect);
 
-        $controller = new AuthController($app, $session, $this->createAuthService());
+        $controller = new AuthController($app, $session, $this->createAuthService($role), $this->createConfig());
         $controller->login();
+    }
+
+    /**
+     * @return array<int, array{string, string}>
+     */
+    public static function roleRedirectProvider(): array
+    {
+        return [
+            ['visiteur', '/catalogue'],
+            ['utilisateur', '/panier'],
+            ['gestionnaire', '/gestionnaire'],
+            ['admin', '/admin'],
+        ];
     }
 
     public function testInvalidCsrfTokenDoesNotAttemptAuthentication(): void
@@ -63,8 +80,73 @@ class AuthControllerTest extends TestCase
         $session->expects($this->never())->method('set');
         $session->expects($this->never())->method('regenerate');
 
-        $controller = new AuthController($app, $session, $this->createAuthService());
+        $controller = new AuthController($app, $session, $this->createAuthService(), $this->createConfig());
         $controller->login();
+    }
+
+    public function testLogoutRegeneratesSessionAndRedirectsToLogin(): void
+    {
+        $request = new \stdClass();
+        $request->data = new Collection(['csrf_token' => 'valid-token']);
+        $app = $this->createApp($request);
+        $app->expects($this->once())->method('redirect')->with('/login');
+
+        $session = $this->createMock(Session::class);
+        $session->expects($this->once())->method('get')->with('csrf_token')->willReturn('valid-token');
+        $session->expects($this->once())->method('delete')->with('auth_user')->willReturnSelf();
+        $session->expects($this->once())->method('regenerate')->with(true)->willReturnSelf();
+        $session->expects($this->once())
+            ->method('set')
+            ->with('csrf_token', $this->callback('is_string'))
+            ->willReturnSelf();
+
+        $controller = new AuthController($app, $session, $this->createAuthService(), $this->createConfig());
+        $controller->logout();
+    }
+
+    /**
+     * @dataProvider demoCredentialVisibilityProvider
+     */
+    public function testDemoCredentialsAreOnlyEnabledInDevelopmentWithDebug(
+        string $environment,
+        bool $debug,
+        bool $expectedVisibility
+    ): void {
+        $app = $this->createApp();
+        $app->expects($this->once())
+            ->method('render')
+            ->with('auth/login', $this->callback(function (array $data) use ($expectedVisibility): bool {
+                $this->assertSame($expectedVisibility, $data['showDemoCredentials']);
+                return true;
+            }));
+
+        $session = $this->createMock(Session::class);
+        $session->method('get')->willReturnMap([
+            ['csrf_token', 'test-token'],
+            ['auth_user', null],
+        ]);
+        $config = new Config([
+            'app' => [
+                'base_url' => '/',
+                'env' => $environment,
+                'debug' => $debug,
+            ],
+        ]);
+
+        $controller = new AuthController($app, $session, $this->createAuthService(), $config);
+        $controller->showLogin();
+    }
+
+    /**
+     * @return array<int, array{string, bool, bool}>
+     */
+    public static function demoCredentialVisibilityProvider(): array
+    {
+        return [
+            ['development', true, true],
+            ['development', false, false],
+            ['production', true, false],
+        ];
     }
 
     /**
@@ -87,7 +169,7 @@ class AuthControllerTest extends TestCase
         return $app;
     }
 
-    private function createAuthService(): AuthService
+    private function createAuthService(string $role = 'admin'): AuthService
     {
         $db = new SimplePdo('sqlite::memory:', null, null, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
@@ -104,12 +186,17 @@ class AuthControllerTest extends TestCase
                 role_id INTEGER NOT NULL
             )'
         );
-        $db->runQuery('INSERT INTO roles (id, name) VALUES (?, ?)', [1, 'admin']);
+        $db->runQuery('INSERT INTO roles (id, name) VALUES (?, ?)', [1, $role]);
         $db->runQuery(
             'INSERT INTO users (id, nom, prenom, email, password, role_id) VALUES (?, ?, ?, ?, ?, ?)',
-            [1, 'Admin', 'Compte', 'admin@example.test', password_hash('test', PASSWORD_DEFAULT), 1]
+            [1, ucfirst($role), 'Compte', $role . '@example.test', password_hash('test', PASSWORD_DEFAULT), 1]
         );
 
         return new AuthService($db);
+    }
+
+    private function createConfig(): Config
+    {
+        return new Config(['app' => ['base_url' => '/']]);
     }
 }

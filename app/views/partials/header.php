@@ -1,0 +1,51 @@
+<?php
+
+/**
+ * @var string $baseUrl
+ * @var string $csrfToken
+ * @var string $currentPage
+ * @var string $pageTitle
+ * @var mixed $authUser
+ */
+$escape = static function (string $value): string {
+    return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+};
+?>
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><?= $escape($pageTitle) ?> — AniKiTe</title>
+    <link rel="stylesheet" href="<?= $escape($baseUrl . 'assets/css/app.css') ?>">
+</head>
+<body>
+    <header class="topbar">
+        <a class="brand" href="<?= $escape($baseUrl . 'catalogue') ?>">
+            <strong>AniKiTe</strong>
+            <small>REGISTRE D'ANTIQUITÉS</small>
+        </a>
+        <?php if (is_array($authUser)): ?>
+            <nav aria-label="Navigation principale">
+                <a class="nav-link" href="<?= $escape($baseUrl . 'catalogue') ?>"<?= $currentPage === 'catalogue' ? ' aria-current="page"' : '' ?>>Catalogue</a>
+                <?php if (($authUser['role'] ?? null) === 'utilisateur'): ?>
+                    <a class="nav-link" href="<?= $escape($baseUrl . 'panier') ?>"<?= $currentPage === 'panier' ? ' aria-current="page"' : '' ?>>Panier <span>2</span></a>
+                <?php endif; ?>
+                <?php if (($authUser['role'] ?? null) === 'gestionnaire'): ?>
+                    <a class="nav-link" href="<?= $escape($baseUrl . 'gestionnaire') ?>"<?= $currentPage === 'gestionnaire' ? ' aria-current="page"' : '' ?>>Gestionnaire</a>
+                <?php endif; ?>
+                <?php if (($authUser['role'] ?? null) === 'admin'): ?>
+                    <a class="nav-link" href="<?= $escape($baseUrl . 'admin') ?>"<?= $currentPage === 'admin' ? ' aria-current="page"' : '' ?>>Admin</a>
+                <?php endif; ?>
+            </nav>
+            <div class="account">
+                <span class="role-label"><?= $escape(strtoupper((string) ($authUser['role'] ?? ''))) ?></span>
+                <span class="account-name"><?= $escape((string) ($authUser['name'] ?? '')) ?></span>
+                <form class="logout-form" action="<?= $escape($baseUrl . 'logout') ?>" method="post">
+                    <input type="hidden" name="csrf_token" value="<?= $escape($csrfToken) ?>">
+                    <button class="logout-button" type="submit">Quitter</button>
+                </form>
+            </div>
+        <?php endif; ?>
+    </header>
+    <main>

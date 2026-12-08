@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Utils\AuthService;
+use App\Utils\Config;
 use flight\Engine;
 use flight\Session;
 
@@ -19,22 +20,23 @@ class AuthController
     /** @var AuthService */
     private $auth;
 
+    /** @var Config */
+    private $config;
+
     /**
      * @param Engine $app
      */
-    public function __construct(Engine $app, Session $session, AuthService $auth)
+    public function __construct(Engine $app, Session $session, AuthService $auth, Config $config)
     {
         $this->app = $app;
         $this->session = $session;
         $this->auth = $auth;
+        $this->config = $config;
     }
 
     public function showLogin(): void
     {
-        $this->app->render('auth/login', [
-            'error' => null,
-            'email' => '',
-        ]);
+        $this->renderLogin(null, '');
     }
 
     public function login(): void
@@ -51,10 +53,7 @@ class AuthController
 
         $user = $this->auth->authenticate($email, $password);
         if ($user === null) {
-            $this->app->render('auth/login', [
-                'error' => 'Identifiant ou mot de passe incorrect.',
-                'email' => $email,
-            ]);
+            $this->renderLogin('Identifiant ou mot de passe incorrect.', $email);
             return;
         }
 
@@ -62,7 +61,13 @@ class AuthController
         $this->session->set('auth_user', $user);
         $this->session->set('csrf_token', bin2hex(random_bytes(32)));
 
-        $this->app->redirect($user['role'] === 'visiteur' ? '/' : '/posts');
+        $redirects = [
+            'visiteur' => '/catalogue',
+            'utilisateur' => '/panier',
+            'gestionnaire' => '/gestionnaire',
+            'admin' => '/admin',
+        ];
+        $this->app->redirect($redirects[$user['role']] ?? '/login');
     }
 
     public function logout(): void
@@ -79,7 +84,7 @@ class AuthController
         $this->session->regenerate(true);
         $this->session->set('csrf_token', bin2hex(random_bytes(32)));
 
-        $this->app->redirect('/');
+        $this->app->redirect('/login');
     }
 
     private function hasValidCsrfToken(string $submittedToken): bool
@@ -89,5 +94,19 @@ class AuthController
         return is_string($sessionToken)
             && $sessionToken !== ''
             && hash_equals($sessionToken, $submittedToken);
+    }
+
+    private function renderLogin(?string $error, string $email): void
+    {
+        $csrfToken = $this->session->get('csrf_token');
+
+        $this->app->render('auth/login', [
+            'baseUrl' => $this->config->baseUrl(),
+            'authUser' => $this->session->get('auth_user'),
+            'csrfToken' => is_string($csrfToken) ? $csrfToken : '',
+            'error' => $error,
+            'email' => $email,
+            'showDemoCredentials' => $this->config->env() === 'development' && $this->config->isDebug(),
+        ]);
     }
 }

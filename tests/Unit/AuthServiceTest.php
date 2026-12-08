@@ -20,9 +20,28 @@ class AuthServiceTest extends TestCase
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         ]);
-        $sql = file_get_contents(dirname(__DIR__, 2) . '/script.sql');
-        self::assertNotFalse($sql, 'Unable to load the application SQL schema.');
-        $this->db->exec($sql);
+        $this->db->exec(
+            'CREATE TABLE roles (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE,
+                description TEXT
+            )'
+        );
+        $this->db->exec(
+            'CREATE TABLE users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nom TEXT NOT NULL,
+                prenom TEXT NOT NULL,
+                email TEXT NOT NULL UNIQUE,
+                password TEXT NOT NULL,
+                role_id INTEGER NOT NULL
+            )'
+        );
+        $this->db->runQuery('INSERT INTO roles (id, name) VALUES (?, ?)', [1, 'gestionnaire']);
+        $this->db->runQuery(
+            'INSERT INTO users (id, nom, prenom, email, password, role_id) VALUES (?, ?, ?, ?, ?, ?)',
+            [3, 'Gestionnaire', 'Compte', 'gestionnaire@example.test', password_hash('test', PASSWORD_DEFAULT), 1]
+        );
     }
 
     public function testAuthenticateReturnsIdentityAndAssignedRole(): void

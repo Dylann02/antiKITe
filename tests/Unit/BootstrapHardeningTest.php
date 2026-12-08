@@ -17,5 +17,6 @@ class BootstrapHardeningTest extends TestCase
         $this->assertNotFalse($bootstrap);
         $this->assertStringContainsString("set('flight.allow_method_override', false)", $bootstrap);
         $this->assertStringContainsString("set('flight.views.restrict_to_path', true)", $bootstrap);
+        $this->assertStringContainsString("set('flight.views.extension', '.php')", $bootstrap);
     }
 }

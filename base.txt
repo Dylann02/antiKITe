@@ -1,0 +1,25 @@
+Appercue de la base :
+role(id, libelle)
+
+users(id, nom, prenom, email UNIQUE, password_hash, telephone,
+      role_id → role, created_at)
+
+adresse(id, user_id → users, rue, ville, code_postal, pays)
+
+categorie(id, libelle)
+
+produit(id, nom, description, image, prix DECIMAL, stock,
+        epoque, etat, categorie_id → categorie,
+        actif BOOLEAN, created_by → users, created_at)
+
+panier(id, user_id → users UNIQUE, updated_at)
+
+detail_panier(id, panier_id → panier, produit_id → produit, quantite,
+              UNIQUE(panier_id, produit_id))
+
+commande(id, user_id → users, adresse_id → adresse, total DECIMAL,
+         statut, date_commande,
+         gestionnaire_id → users NULL, date_validation NULL)
+
+detail_commande(id, commande_id → commande, produit_id → produit,
+                quantite, prix_unitaire DECIMAL)

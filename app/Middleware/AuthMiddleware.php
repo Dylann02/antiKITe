@@ -36,11 +36,19 @@ class AuthMiddleware
         }
 
         $role = $user['role'] ?? null;
-        if (!in_array($role, ['utilisateur', 'gestionnaire', 'admin'], true)) {
-            $this->app->halt(403, 'Accès réservé aux utilisateurs connectés.');
+        if (!is_string($role) || !in_array($role, $this->allowedRoles(), true)) {
+            $this->app->halt(403, 'Accès interdit pour ce rôle.');
             return false;
         }
 
         return true;
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function allowedRoles(): array
+    {
+        return ['visiteur', 'utilisateur', 'gestionnaire', 'admin'];
     }
 }

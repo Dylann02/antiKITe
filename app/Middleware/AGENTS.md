@@ -17,7 +17,7 @@ Cross-cutting HTTP filters: headers, auth gates, logging, etc. Canonical example
 5. **Order matters.** Group middleware runs for all nested routes. Outer group middleware runs around inner groups.
 6. **Halt / redirect to stop the chain:** `$this->app->halt(403)`, `$this->app->redirect('/login')` — do not assume framework “return false” Laravel semantics unless you verify current Flight middleware docs.
 7. **Response headers:** `$this->app->response()->header('Name', 'value')`.
-8. **CSP nonce** is on the Engine: `$this->app->get('csp_nonce')` (set in bootstrap). Do not generate a second unrelated nonce for the same response unless you also update Twig globals.
+8. **CSP nonce** is on the Engine: `$this->app->get('csp_nonce')` (set in bootstrap). Prefer external CSS/JS under `public/assets/`; use this nonce if inline assets are necessary.
 9. **Do not** read `$_SERVER` / `$_SESSION` directly for auth if Session is available — inject `flight\Session`.
 10. **Tracy in dev** may need CSP `style-src` relaxation for the debug bar (see existing security headers middleware). Do not disable all CSP globally for that.
 
