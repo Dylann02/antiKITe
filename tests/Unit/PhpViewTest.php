@@ -92,6 +92,53 @@ class PhpViewTest extends TestCase
         $this->assertStringNotContainsString('visiteur@example.test', $login);
     }
 
+    public function testAdminViewRendersDashboardMetricsAndRecentOrders(): void
+    {
+        $view = new View(dirname(__DIR__, 2) . '/app/views');
+        $view->extension = '.php';
+        $view->restrictToPath = true;
+
+        $html = $view->fetch('shop/admin', [
+            'baseUrl' => '/',
+            'authUser' => ['id' => 7, 'name' => 'Admin', 'role' => 'admin'],
+            'csrfToken' => 'test-token',
+            'currentPage' => 'admin',
+            'metrics' => [
+                'revenue' => 450.0,
+                'orderCount' => 3,
+                'pendingCount' => 1,
+                'validatedCount' => 1,
+                'shippedCount' => 1,
+                'activeProductCount' => 2,
+                'categoryCount' => 2,
+                'uniquePieceCount' => 1,
+            ],
+            'recentOrders' => [[
+                'reference' => '#CMD-009',
+                'customer' => '<script>Client</script>',
+                'manager' => 'Marc Durand',
+                'city' => 'Lyon',
+                'date' => '08/12/2026',
+                'status' => 'Expédiée',
+                'total' => 285.0,
+            ]],
+            'categorySales' => [[
+                'name' => 'Mobilier',
+                'revenue' => 200.0,
+                'percentage' => 100,
+            ]],
+            'updatedAt' => '08/12/2026 12:00',
+        ]);
+
+        $this->assertStringContainsString('450,00 €', $html);
+        $this->assertStringContainsString('#CMD-009', $html);
+        $this->assertStringContainsString('&lt;script&gt;Client&lt;/script&gt;', $html);
+        $this->assertStringNotContainsString('<script>Client</script>', $html);
+        $this->assertStringContainsString('Expédiée', $html);
+        $this->assertStringContainsString('Mobilier', $html);
+        $this->assertStringContainsString('value="100"', $html);
+    }
+
     public function testBasketViewRendersDynamicValuesAndEscapesProductNames(): void
     {
         $view = new View(dirname(__DIR__, 2) . '/app/views');

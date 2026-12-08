@@ -201,6 +201,7 @@
         .bar-fill-40 { width: 40%; }
         .bar-fill-30 { width: 30%; }
         .bar-row:last-child { border-bottom: 0; }
+        .sales-progress { width: 100%; height: 8px; accent-color: var(--accent); }
 
         footer {
             display: flex;
