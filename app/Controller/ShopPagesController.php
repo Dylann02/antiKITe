@@ -9,6 +9,7 @@ use App\Model\Category;
 use App\Model\Address;
 use App\Model\Order;
 use App\Model\Product;
+use App\Utils\AdminDashboardService;
 use App\Utils\Config;
 use DomainException;
 use flight\database\SimplePdo;
@@ -364,7 +365,8 @@ class ShopPagesController
 
     public function admin(): void
     {
-        $this->renderPage('shop/admin', 'admin');
+        $dashboard = (new AdminDashboardService($this->db))->getOverview();
+        $this->renderPage('shop/admin', 'admin', $dashboard);
     }
 
     /**

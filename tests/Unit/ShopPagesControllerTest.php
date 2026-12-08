@@ -64,6 +64,88 @@ class ShopPagesControllerTest extends TestCase
         $this->assertSame(0, $rendered['shop/manager']['pendingCount']);
         $this->assertSame([], $rendered['shop/manager']['recentOrders']);
         $this->assertSame([], $rendered['shop/manager']['categories']);
+        $this->assertSame(0, $rendered['shop/admin']['metrics']['orderCount']);
+        $this->assertSame([], $rendered['shop/admin']['recentOrders']);
+        $this->assertSame([], $rendered['shop/admin']['categorySales']);
+    }
+
+    public function testAdminPageLoadsLiveMetricsOrdersAndCategorySalesFromSqlite(): void
+    {
+        $db = $this->createDatabase();
+        $db->runQuery('INSERT INTO users (id, nom, prenom) VALUES (?, ?, ?)', [1, 'Martin', 'Claire']);
+        $db->runQuery('INSERT INTO users (id, nom, prenom) VALUES (?, ?, ?)', [2, 'Durand', 'Marc']);
+        $db->runQuery(
+            'INSERT INTO adresse (id, user_id, rue, ville, code_postal, pays) VALUES (?, ?, ?, ?, ?, ?)',
+            [1, 1, 'Rue Test', 'Lyon', '69000', 'France']
+        );
+        $db->runQuery('INSERT INTO categorie (id, libelle) VALUES (?, ?)', [1, 'Horlogerie']);
+        $db->runQuery('INSERT INTO categorie (id, libelle) VALUES (?, ?)', [2, 'Mobilier']);
+        $db->runQuery(
+            'INSERT INTO produit (id, nom, prix, stock, categorie_id, actif, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [1, 'Montre', 50, 1, 1, 1, 2]
+        );
+        $db->runQuery(
+            'INSERT INTO produit (id, nom, prix, stock, categorie_id, actif, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [2, 'Table', 200, 4, 2, 1, 2]
+        );
+        $db->runQuery(
+            'INSERT INTO produit (id, nom, prix, stock, categorie_id, actif, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [3, 'Lampe inactive', 100, 1, 1, 0, 2]
+        );
+        $db->runQuery(
+            'INSERT INTO commande (id, user_id, adresse_id, total, statut, gestionnaire_id) VALUES (?, ?, ?, ?, ?, ?)',
+            [1, 1, 1, 1084, 'En attente', null]
+        );
+        $db->runQuery(
+            'INSERT INTO commande (id, user_id, adresse_id, total, statut, gestionnaire_id) VALUES (?, ?, ?, ?, ?, ?)',
+            [2, 1, 1, 185, 'Validée', 2]
+        );
+        $db->runQuery(
+            'INSERT INTO commande (id, user_id, adresse_id, total, statut, gestionnaire_id) VALUES (?, ?, ?, ?, ?, ?)',
+            [3, 1, 1, 285, 'Expédiée', 2]
+        );
+        $db->runQuery(
+            'INSERT INTO detail_commande (commande_id, produit_id, quantite, prix_unitaire) VALUES (?, ?, ?, ?)',
+            [1, 1, 1, 999]
+        );
+        $db->runQuery(
+            'INSERT INTO detail_commande (commande_id, produit_id, quantite, prix_unitaire) VALUES (?, ?, ?, ?)',
+            [2, 1, 2, 50]
+        );
+        $db->runQuery(
+            'INSERT INTO detail_commande (commande_id, produit_id, quantite, prix_unitaire) VALUES (?, ?, ?, ?)',
+            [3, 2, 1, 200]
+        );
+
+        $request = new \stdClass();
+        $request->data = new Collection();
+        $app = $this->createApp($request);
+        $app->expects($this->once())
+            ->method('render')
+            ->with('shop/admin', $this->callback(static function (array $data): bool {
+                $latestOrder = $data['recentOrders'][0] ?? [];
+                return $data['metrics']['revenue'] === 470.0
+                    && $data['metrics']['orderCount'] === 3
+                    && $data['metrics']['pendingCount'] === 1
+                    && $data['metrics']['validatedCount'] === 1
+                    && $data['metrics']['shippedCount'] === 1
+                    && $data['metrics']['activeProductCount'] === 2
+                    && $data['metrics']['categoryCount'] === 2
+                    && $data['metrics']['uniquePieceCount'] === 1
+                    && $latestOrder['reference'] === '#CMD-003'
+                    && $latestOrder['customer'] === 'Claire Martin'
+                    && $latestOrder['manager'] === 'Marc Durand'
+                    && $latestOrder['city'] === 'Lyon'
+                    && $data['categorySales'][0]['name'] === 'Mobilier'
+                    && $data['categorySales'][0]['revenue'] === 200.0;
+            }));
+
+        (new ShopPagesController(
+            $app,
+            new Config(['app' => ['base_url' => '/']]),
+            $this->createSession(['id' => 7, 'name' => 'Admin', 'role' => 'admin']),
+            $db
+        ))->admin();
     }
 
     public function testManagerPageLoadsCountsAndRecentOrdersFromDatabase(): void

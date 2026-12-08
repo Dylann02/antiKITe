@@ -1,20 +1,50 @@
 <?php
+/** @var array{revenue:float,orderCount:int,pendingCount:int,validatedCount:int,shippedCount:int,activeProductCount:int,categoryCount:int,uniquePieceCount:int} $metrics */
+/** @var list<array{reference:string,customer:string,manager:string,city:string,date:string,status:string,total:float}> $recentOrders */
+/** @var list<array{name:string,revenue:float,percentage:int}> $categorySales */
+/** @var string $updatedAt */
 $pageTitle = 'Tableau de bord';
+$metrics = is_array($metrics ?? null) ? $metrics : [];
+$recentOrders = is_array($recentOrders ?? null) ? $recentOrders : [];
+$categorySales = is_array($categorySales ?? null) ? $categorySales : [];
+$updatedAt = is_string($updatedAt ?? null) ? $updatedAt : date('d/m/Y H:i');
+$escape = static function ($value): string {
+    return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+};
+$money = static function ($amount): string {
+    return number_format((float) $amount, 2, ',', ' ') . ' €';
+};
 require __DIR__ . '/../partials/header.php';
 ?>
 <section class="page-heading">
     <div>
-        <p class="eyebrow">Supervision générale · décembre 2026</p>
+        <p class="eyebrow">Supervision générale · données en direct</p>
         <h1>Tableau de bord administrateur</h1>
     </div>
-    <span class="eyebrow">Dernière mise à jour : 07/12/2026</span>
+    <span class="eyebrow">Données chargées le <?= $escape($updatedAt) ?></span>
 </section>
 
 <section class="metric-grid" aria-label="Indicateurs généraux">
-    <article class="metric-card"><span>Chiffre d'affaires</span><strong>28 450,00 €</strong><small>+14 % par rapport à novembre</small></article>
-    <article class="metric-card"><span>Commandes totales</span><strong>19</strong><small>3 en attente · 16 validées</small></article>
-    <article class="metric-card"><span>Antiquités actives</span><strong>42</strong><small>7 catégories répertoriées</small></article>
-    <article class="metric-card"><span>Pièces uniques</span><strong>31</strong><small>Stock = 1 exemplaire</small></article>
+    <article class="metric-card">
+        <span>Chiffre d'affaires confirmé</span>
+        <strong><?= $escape($money($metrics['revenue'] ?? 0)) ?></strong>
+        <small>Commandes validées ou expédiées</small>
+    </article>
+    <article class="metric-card">
+        <span>Commandes totales</span>
+        <strong><?= $escape($metrics['orderCount'] ?? 0) ?></strong>
+        <small><?= $escape($metrics['pendingCount'] ?? 0) ?> en attente · <?= $escape($metrics['validatedCount'] ?? 0) ?> validées · <?= $escape($metrics['shippedCount'] ?? 0) ?> expédiées</small>
+    </article>
+    <article class="metric-card">
+        <span>Antiquités actives</span>
+        <strong><?= $escape($metrics['activeProductCount'] ?? 0) ?></strong>
+        <small><?= $escape($metrics['categoryCount'] ?? 0) ?> catégories répertoriées</small>
+    </article>
+    <article class="metric-card">
+        <span>Pièces uniques</span>
+        <strong><?= $escape($metrics['uniquePieceCount'] ?? 0) ?></strong>
+        <small>Articles actifs avec un seul exemplaire en stock</small>
+    </article>
 </section>
 
 <div class="dashboard-layout">
@@ -24,10 +54,23 @@ require __DIR__ . '/../partials/header.php';
             <table class="data-table">
                 <thead><tr><th>Réf.</th><th>Client</th><th>Gestionnaire</th><th>Statut</th><th>Total</th></tr></thead>
                 <tbody>
-                    <tr><td class="mono">#CMD-041</td><td>Claire Delacroix</td><td>—</td><td><span class="status status-warning">En attente</span></td><td class="mono">2 575,00 €</td></tr>
-                    <tr><td class="mono">#CMD-040</td><td>Julien Lefèvre</td><td>—</td><td><span class="status status-warning">En attente</span></td><td class="mono">1 290,00 €</td></tr>
-                    <tr><td class="mono">#CMD-039</td><td>Sophie Renaud</td><td>Marc Vasseur</td><td><span class="status status-success">Validée</span></td><td class="mono">780,00 €</td></tr>
-                    <tr><td class="mono">#CMD-038</td><td>Antoine Mercier</td><td>Marc Vasseur</td><td><span class="status status-success">Validée</span></td><td class="mono">3 140,00 €</td></tr>
+                    <?php if ($recentOrders === []): ?>
+                        <tr><td colspan="5" class="subheading">Aucune commande enregistrée.</td></tr>
+                    <?php else: ?>
+                        <?php foreach ($recentOrders as $order): ?>
+                            <?php $statusClass = $order['status'] === 'En attente' ? 'status-warning' : 'status-success'; ?>
+                            <tr>
+                                <td class="mono"><?= $escape($order['reference']) ?></td>
+                                <td>
+                                    <?= $escape($order['customer'] !== '' ? $order['customer'] : 'Client inconnu') ?><br>
+                                    <span class="subheading"><?= $escape($order['city']) ?> · <?= $escape($order['date']) ?></span>
+                                </td>
+                                <td><?= $escape($order['manager'] !== '' ? $order['manager'] : '—') ?></td>
+                                <td><span class="status <?= $escape($statusClass) ?>"><?= $escape($order['status']) ?></span></td>
+                                <td class="mono"><?= $escape($money($order['total'])) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
                 </tbody>
             </table>
         </div>
@@ -36,10 +79,19 @@ require __DIR__ . '/../partials/header.php';
     <section class="panel">
         <div class="panel-heading"><h2>Répartition des ventes par catégorie</h2></div>
         <div class="panel-body">
-            <div class="bar-row"><span>Horlogerie</span><span class="bar"><span class="bar-fill-82"></span></span><span class="mono">18 420 € · 36 %</span></div>
-            <div class="bar-row"><span>Mobilier</span><span class="bar"><span class="bar-fill-61"></span></span><span class="mono">8 150 € · 29 %</span></div>
-            <div class="bar-row"><span>Céramique</span><span class="bar"><span class="bar-fill-40"></span></span><span class="mono">5 280 € · 19 %</span></div>
-            <div class="bar-row"><span>Luminaires</span><span class="bar"><span class="bar-fill-30"></span></span><span class="mono">4 600 € · 16 %</span></div>
+            <?php if ($categorySales === []): ?>
+                <p class="subheading">Aucune vente confirmée par catégorie pour le moment.</p>
+            <?php else: ?>
+                <?php foreach ($categorySales as $category): ?>
+                    <?php $percentage = max(0, min(100, (int) $category['percentage'])); ?>
+                    <div class="bar-row">
+                        <span><?= $escape($category['name']) ?></span>
+                        <progress class="sales-progress" max="100" value="<?= $percentage ?>"
+                                  aria-label="Part des ventes pour <?= $escape($category['name']) ?>"><?= $percentage ?>%</progress>
+                        <span class="mono"><?= $escape($money($category['revenue'])) ?> · <?= $percentage ?> %</span>
+                    </div>
+                <?php endforeach; ?>
+            <?php endif; ?>
         </div>
     </section>
 </div>
