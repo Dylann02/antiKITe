@@ -1,0 +1,213 @@
+# Parcours d'authentification et accès aux pages
+
+Ce document décrit le fonctionnement actuel de la connexion AniKiTe : du chargement de l'application à la page accessible selon le rôle, y compris les contrôles du middleware, la session, les migrations et les limites de la démonstration.
+
+## Vue d'ensemble
+
+```mermaid
+flowchart TD
+    A["public/index.php"] --> B["bootstrap.php : configuration, session, base de données"]
+    B --> C["routes.php : enregistrement des routes et middleware"]
+    C --> D["GET /login"]
+    D --> E["AuthController::showLogin()"]
+    E --> F["Vue PHP auth/login.php"]
+    F --> G["POST /login : email, mot de passe, jeton CSRF"]
+    G --> H{"Jeton CSRF valide ?"}
+    H -- Non --> I["HTTP 400 : requête refusée"]
+    H -- Oui --> J["AuthService::authenticate()"]
+    J --> K{"Email et mot de passe valides ?"}
+    K -- Non --> L["Réafficher le login avec un message d'erreur"]
+    K -- Oui --> M["Renouveler la session et enregistrer auth_user"]
+    M --> N{"Rôle"}
+    N -- visiteur --> O["/catalogue"]
+    N -- utilisateur --> P["/panier"]
+    N -- gestionnaire --> Q["/gestionnaire"]
+    N -- admin --> R["/admin"]
+    O --> S["Middleware vérifie la session et le rôle"]
+    P --> S
+    Q --> S
+    R --> S
+    S --> T["ShopPagesController rend la vue PHP autorisée"]
+```
+
+## 1. Démarrage de l'application
+
+Le point d'entrée est [`public/index.php`](../public/index.php). Il charge [`app/config/bootstrap.php`](../app/config/bootstrap.php), qui :
+
+1. charge l'autoloader Composer ;
+2. lit `.env`, puis fusionne ses valeurs autorisées avec `app/config/config.php` ;
+3. configure Flight et ses vues PHP ;
+4. charge les services et routes de l'application ;
+5. démarre le routeur.
+
+Dans [`app/config/services.php`](../app/config/services.php), l'application crée la connexion `SimplePdo` si `database.driver` est configuré, puis configure la session Flight et l'injection des dépendances.
+
+Un jeton CSRF aléatoire est créé dans la session lorsqu'il n'en existe pas. Les routes de connexion et les pages sont déclarées dans [`app/config/routes.php`](../app/config/routes.php) uniquement si la base de données est activée. Le middleware [`SecurityHeadersMiddleware`](../app/Middleware/SecurityHeadersMiddleware.php) est appliqué au groupe de routes.
+
+| Méthode et route | Action |
+|---|---|
+| `GET /` | Affiche le formulaire de connexion |
+| `GET /login` | Affiche le formulaire de connexion |
+| `POST /login` | Vérifie le jeton CSRF puis les identifiants |
+| `POST /logout` | Vérifie le jeton CSRF puis ferme la session |
+
+Ces routes d'authentification n'ont pas de middleware de rôle. Les en-têtes de sécurité s'appliquent tout de même au groupe.
+
+Pour préparer une base neuve ou appliquer les migrations en attente :
+
+```bash
+php runway migrate
+```
+
+La migration SQLite [`20261207233000_create_users_and_roles.sql`](../migrations/20261207233000_create_users_and_roles.sql) crée les tables `roles` et `users`, puis insère les comptes de démonstration. Un fichier `.mysql.sql` correspondant est utilisé avec MySQL. La migration à appliquer dépend du pilote configuré.
+
+Le chemin SQLite défini par `DB_SQLITE_PATH` peut être absolu ou relatif à la racine du projet. Les migrations et le serveur doivent utiliser la même configuration et donc la même base.
+
+## 2. Affichage du formulaire
+
+`GET /login` appelle `AuthController::showLogin()`, qui rend [`app/views/auth/login.php`](../app/views/auth/login.php).
+
+La vue reçoit notamment :
+
+- l'URL de base de l'application ;
+- l'utilisateur courant, s'il est déjà connecté ;
+- le jeton CSRF de la session ;
+- le message d'erreur et l'email à réafficher après un échec ;
+- un indicateur autorisant l'affichage des comptes de démonstration.
+
+Le formulaire utilise une requête `POST` vers `/login`. La vue est en PHP/HTML classique et ses valeurs dynamiques sont échappées avec `htmlspecialchars`. Les styles sont dans [`public/assets/css/app.css`](../public/assets/css/app.css).
+
+### Comptes de démonstration
+
+En développement avec le débogage activé (`app.env=development` et `app.debug=true`), le bas du formulaire affiche :
+
+| Rôle | Identifiant |
+|---|---|
+| Visiteur | `visiteur@example.test` |
+| Utilisateur | `utilisateur@example.test` |
+| Gestionnaire | `gestionnaire@example.test` |
+| Administrateur | `admin@example.test` |
+
+Le mot de passe commun de ces comptes est `test`. La migration stocke un hash du mot de passe ; elle ne stocke pas le mot de passe en clair.
+
+La section des identifiants est masquée hors du mode développement avec débogage. Cela ne remplace pas la préparation au déploiement : ces comptes sont réservés aux tests locaux et doivent être remplacés ou supprimés avant une mise en production. Le débogage doit également rester désactivé en production.
+
+## 3. Traitement de `POST /login`
+
+La méthode `AuthController::login()` exécute les étapes suivantes :
+
+1. Lit `email`, `password` et `csrf_token` depuis les données de la requête.
+2. Compare le jeton envoyé avec celui de la session au moyen de `hash_equals`.
+   - S'il est absent ou invalide, la requête s'arrête avec HTTP 400.
+3. Appelle [`AuthService::authenticate()`](../app/Utils/AuthService.php).
+4. En cas d'identifiants incorrects, réaffiche le formulaire avec le message « Identifiant ou mot de passe incorrect. » et conserve l'email saisi.
+5. En cas de succès :
+   - renouvelle l'identifiant de session (`regenerate(true)`) ;
+   - stocke dans `auth_user` l'identifiant, le nom, l'email et le rôle ;
+   - génère et stocke un nouveau jeton CSRF ;
+   - redirige l'utilisateur selon son rôle.
+
+`AuthService` normalise l'email (suppression des espaces et passage en minuscules), recherche l'utilisateur et son rôle dans `users` et `roles`, puis valide le mot de passe avec `password_verify`. Le mot de passe n'est pas ajouté à `auth_user`.
+
+### Données utilisées pour l'authentification
+
+- `roles` contient le nom du rôle (`visiteur`, `utilisateur`, `gestionnaire` ou `admin`).
+- `users` contient `nom`, `prenom`, `email`, le hash du mot de passe et `role_id`.
+- `users.role_id` référence `roles.id`. C'est le nom du rôle lié qui est enregistré dans `auth_user` après authentification.
+- La requête de connexion fait une jointure entre ces deux tables ; une table manquante provoque donc une erreur SQL avant même la validation du mot de passe.
+
+### Redirections après connexion
+
+| Rôle retourné par la base | Destination |
+|---|---|
+| `visiteur` | `/catalogue` |
+| `utilisateur` | `/panier` |
+| `gestionnaire` | `/gestionnaire` |
+| `admin` | `/admin` |
+
+Un rôle non reconnu par cette table de redirection revient à `/login`. Il doit également être considéré comme non autorisé par le middleware.
+
+## 4. Routes et restrictions d'accès
+
+Toutes les pages protégées sont contrôlées côté serveur. Les liens cachés dans la navigation ne constituent pas une protection : un utilisateur peut saisir directement une URL, et le middleware doit quand même refuser l'accès.
+
+| Route | Middleware d'accès | Rôles autorisés |
+|---|---|---|
+| `GET /catalogue` | `AuthMiddleware` | `visiteur`, `utilisateur`, `gestionnaire`, `admin` |
+| `GET /panier` | `BasketAccessMiddleware` | `utilisateur` |
+| `GET /gestionnaire` | `ManagerAccessMiddleware` | `gestionnaire` |
+| `GET /admin` | `AdminAccessMiddleware` | `admin` |
+
+Les trois middlewares spécialisés héritent de [`AuthMiddleware`](../app/Middleware/AuthMiddleware.php) et remplacent sa liste de rôles autorisés :
+
+- [`BasketAccessMiddleware`](../app/Middleware/BasketAccessMiddleware.php) autorise uniquement `utilisateur` ;
+- [`ManagerAccessMiddleware`](../app/Middleware/ManagerAccessMiddleware.php) autorise uniquement `gestionnaire` ;
+- [`AdminAccessMiddleware`](../app/Middleware/AdminAccessMiddleware.php) autorise uniquement `admin`.
+
+Pour chaque route protégée, le middleware :
+
+1. lit `auth_user` dans la session ;
+2. redirige vers `/login` si `auth_user` est absent ou n'est pas un tableau ;
+3. vérifie que le rôle est une chaîne et qu'il est autorisé pour la route ;
+4. renvoie HTTP 403 si le rôle est absent, inconnu ou interdit pour cette route ; sinon, laisse le contrôleur continuer.
+
+Le catalogue accepte les quatre rôles connus, mais il n'est pas accessible sans connexion.
+
+## 5. Rendu des pages
+
+Après l'autorisation, [`ShopPagesController`](../app/Controller/ShopPagesController.php) choisit la vue à rendre et lui transmet l'utilisateur de session :
+
+| Route | Vue |
+|---|---|
+| `/catalogue` | `app/views/shop/catalogue.php` |
+| `/panier` | `app/views/shop/basket.php` |
+| `/gestionnaire` | `app/views/shop/manager.php` |
+| `/admin` | `app/views/shop/admin.php` |
+
+La navigation de [`app/views/partials/header.php`](../app/views/partials/header.php) affiche le catalogue à tous les utilisateurs connectés et masque les liens spécifiques selon le rôle. Cette logique améliore l'interface, mais les middlewares restent l'autorité pour l'accès réel.
+
+**État actuel :** ces pages sont des écrans de démonstration avec des données statiques. Les boutons du catalogue, du panier et de l'espace gestionnaire ne réalisent pas encore d'opération métier ; les chiffres du tableau de bord admin sont également statiques.
+
+## 6. Déconnexion
+
+La déconnexion utilise `POST /logout` et le même jeton CSRF :
+
+1. un jeton invalide entraîne HTTP 400 ;
+2. `auth_user` est supprimé de la session ;
+3. l'identifiant de session est renouvelé et un nouveau jeton CSRF est enregistré ;
+4. l'utilisateur est redirigé vers `/login`.
+
+Le formulaire de déconnexion est présent dans l'en-tête des pages connectées.
+
+## 7. Cas fréquents à diagnostiquer
+
+### Erreur `no such table: users`
+
+L'application et la commande de migration doivent pointer vers la même base. Vérifier `DB_DRIVER`, `DB_SQLITE_PATH` ou les paramètres de connexion MySQL, puis lancer `php runway migrate` depuis la racine du projet. Un chemin SQLite relatif est résolu depuis cette racine, pas depuis le répertoire courant du serveur.
+
+Si la migration apparaît déjà comme appliquée dans `_migrations` alors que la table manque, ne supprimez pas la base à l'aveugle : vérifiez d'abord le fichier de base réellement utilisé et l'état de `_migrations`.
+
+### Identifiants refusés
+
+- Confirmer que la migration des rôles et utilisateurs a été appliquée sur la base utilisée par l'application.
+- Vérifier l'email (le service ignore la casse et les espaces extérieurs).
+- Pour la démonstration locale, utiliser le mot de passe `test`.
+
+### Redirection vers `/login`
+
+La route protégée n'a pas trouvé d'identité `auth_user` dans la session. Se reconnecter, puis vérifier que le navigateur conserve les cookies de session.
+
+### Réponse HTTP 403
+
+La session existe, mais son rôle n'est pas autorisé pour la route demandée. Utiliser le compte correspondant au rôle ou retourner vers la page permise.
+
+## Fichiers principaux
+
+- Routes et groupes de middleware : [`app/config/routes.php`](../app/config/routes.php)
+- Authentification, redirections et déconnexion : [`app/Controller/AuthController.php`](../app/Controller/AuthController.php)
+- Recherche utilisateur et vérification du mot de passe : [`app/Utils/AuthService.php`](../app/Utils/AuthService.php)
+- Contrôle d'accès général : [`app/Middleware/AuthMiddleware.php`](../app/Middleware/AuthMiddleware.php)
+- Contrôles de rôle : [`app/Middleware/BasketAccessMiddleware.php`](../app/Middleware/BasketAccessMiddleware.php), [`app/Middleware/ManagerAccessMiddleware.php`](../app/Middleware/ManagerAccessMiddleware.php), [`app/Middleware/AdminAccessMiddleware.php`](../app/Middleware/AdminAccessMiddleware.php)
+- Comptes et tables de démonstration : [`migrations/20261207233000_create_users_and_roles.sql`](../migrations/20261207233000_create_users_and_roles.sql)
+- Tests des redirections : [`tests/Unit/AuthControllerTest.php`](../tests/Unit/AuthControllerTest.php)
+- Tests d'accès par rôle : [`tests/Unit/RoleAccessMiddlewareTest.php`](../tests/Unit/RoleAccessMiddlewareTest.php)
