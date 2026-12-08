@@ -125,6 +125,8 @@ class BasketServiceTest extends TestCase
             ],
             'itemCount' => 3,
             'subtotal' => 3130.0,
+            'shippingCost' => 85.0,
+            'total' => 3215.0,
             'address' => [
                 'nom' => 'Delacroix',
                 'prenom' => 'Claire',
@@ -146,6 +148,8 @@ class BasketServiceTest extends TestCase
             'items' => [],
             'itemCount' => 0,
             'subtotal' => 0.0,
+            'shippingCost' => 0.0,
+            'total' => 0.0,
             'address' => null,
         ], $service->getForUser(2));
     }

@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Utils\BasketService;
+use App\Model\Basket;
+use App\Model\Category;
+use App\Model\Order;
+use App\Model\Product;
 use App\Utils\Config;
-use App\Utils\ProductService;
 use DomainException;
+use flight\database\SimplePdo;
 use flight\Engine;
 use flight\Session;
 
@@ -22,11 +25,8 @@ class ShopPagesController
     /** @var Session */
     private $session;
 
-    /** @var BasketService */
-    private $basket;
-
-    /** @var ProductService */
-    private $products;
+    /** @var SimplePdo */
+    private $db;
 
     /**
      * @param Engine $app
@@ -35,20 +35,18 @@ class ShopPagesController
         Engine $app,
         Config $config,
         Session $session,
-        BasketService $basket,
-        ProductService $products
+        SimplePdo $db
     ) {
         $this->app = $app;
         $this->config = $config;
         $this->session = $session;
-        $this->basket = $basket;
-        $this->products = $products;
+        $this->db = $db;
     }
 
     public function catalogue(): void
     {
         $this->renderPage('shop/catalogue', 'catalogue', [
-            'products' => $this->products->getActiveProducts(),
+            'products' => (new Product($this->db))->activeForCatalogue(),
         ]);
     }
 
@@ -60,10 +58,7 @@ class ShopPagesController
             return;
         }
 
-        $basketData = $this->basket->getForUser($authUser['id']);
-        $shippingCost = $basketData['itemCount'] > 0 ? 85.0 : 0.0;
-        $basketData['shippingCost'] = $shippingCost;
-        $basketData['total'] = $basketData['subtotal'] + $shippingCost;
+        $basketData = (new Basket($this->db))->pageDataForUser($authUser['id']);
 
         $this->renderPage('shop/basket', 'panier', $basketData);
     }
@@ -86,7 +81,7 @@ class ShopPagesController
         }
 
         try {
-            $this->basket->addItem($userId, (int) $productId);
+            (new Basket($this->db))->addProduct($userId, (int) $productId);
         } catch (DomainException $e) {
             $this->app->halt(409, $e->getMessage());
             return;
@@ -118,7 +113,7 @@ class ShopPagesController
         }
 
         try {
-            $this->basket->setQuantity($userId, (int) $productId, (int) $quantity);
+            (new Basket($this->db))->changeProductQuantity($userId, (int) $productId, (int) $quantity);
         } catch (DomainException $e) {
             $this->app->halt(409, $e->getMessage());
             return;
@@ -144,18 +139,138 @@ class ShopPagesController
             return;
         }
 
-        $this->basket->removeItem($userId, (int) $productId);
+        (new Basket($this->db))->removeProduct($userId, (int) $productId);
         $this->app->redirect($this->config->baseUrl() . 'panier');
     }
 
     public function manager(): void
     {
-        $this->renderPage('shop/manager', 'gestionnaire');
+        $successMessage = $this->session->get('manager_flash');
+        if (is_string($successMessage)) {
+            $this->session->delete('manager_flash');
+        }
+
+        $this->renderManagerPage(is_string($successMessage) ? $successMessage : null, null, []);
+    }
+
+    public function createProduct(): void
+    {
+        $managerId = $this->requireUserId();
+        if ($managerId === null || !$this->requireValidCsrfToken()) {
+            return;
+        }
+
+        $data = $this->app->request()->data;
+        $formData = [
+            'nom' => $this->requestString($data->nom ?? null),
+            'categorie_id' => $this->requestString($data->categorie_id ?? null),
+            'epoque' => $this->requestString($data->epoque ?? null),
+            'etat' => $this->requestString($data->etat ?? null),
+            'prix' => $this->requestString($data->prix ?? null),
+            'stock' => $this->requestString($data->stock ?? null),
+            'description' => $this->requestString($data->description ?? null),
+        ];
+        $categoryId = filter_var(
+            $formData['categorie_id'],
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+        $price = filter_var($formData['prix'], FILTER_VALIDATE_FLOAT);
+        $stock = filter_var(
+            $formData['stock'],
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 0]]
+        );
+
+        if (
+            $formData['nom'] === ''
+            || $categoryId === false
+            || $price === false
+            || $price <= 0
+            || $stock === false
+        ) {
+            $this->renderManagerPage(
+                null,
+                'Vérifiez le nom, la catégorie, le prix et le stock du produit.',
+                $formData
+            );
+            return;
+        }
+
+        $category = (new Category($this->db))->find((int) $categoryId);
+        if (!$category->isHydrated()) {
+            $this->renderManagerPage(null, 'La catégorie sélectionnée est invalide.', $formData);
+            return;
+        }
+
+        (new Product($this->db))->createForManager(
+            $formData['nom'],
+            (int) $categoryId,
+            $formData['epoque'] !== '' ? $formData['epoque'] : null,
+            $formData['etat'] !== '' ? $formData['etat'] : null,
+            (float) $price,
+            (int) $stock,
+            $formData['description'] !== '' ? $formData['description'] : null,
+            $managerId
+        );
+
+        $this->session->set('manager_flash', 'L’antiquité a été ajoutée à l’inventaire.');
+        $this->app->redirect($this->config->baseUrl() . 'gestionnaire');
+    }
+
+    public function validateOrder(): void
+    {
+        $managerId = $this->requireUserId();
+        if ($managerId === null || !$this->requireValidCsrfToken()) {
+            return;
+        }
+
+        $orderId = filter_var(
+            $this->app->request()->data->order_id ?? null,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+        if ($orderId === false || $orderId === null) {
+            $this->app->halt(400, 'Identifiant de commande invalide.');
+            return;
+        }
+
+        try {
+            $validated = (new Order($this->db))->validateForManager((int) $orderId, $managerId);
+        } catch (DomainException $e) {
+            $this->app->halt(409, $e->getMessage());
+            return;
+        }
+
+        if (!$validated) {
+            $this->app->halt(404, 'Commande introuvable.');
+            return;
+        }
+
+        $this->session->set('manager_flash', 'La commande a été validée.');
+        $this->app->redirect($this->config->baseUrl() . 'gestionnaire');
     }
 
     public function admin(): void
     {
         $this->renderPage('shop/admin', 'admin');
+    }
+
+    /**
+     * @param array<string,string> $productForm
+     */
+    private function renderManagerPage(
+        ?string $successMessage,
+        ?string $errorMessage,
+        array $productForm
+    ): void {
+        $overview = (new Order($this->db))->managerOverview();
+        $this->renderPage('shop/manager', 'gestionnaire', array_merge($overview, [
+            'categories' => (new Category($this->db))->allForSelect(),
+            'successMessage' => $successMessage,
+            'errorMessage' => $errorMessage,
+            'productForm' => $productForm,
+        ]));
     }
 
     /**
@@ -186,13 +301,28 @@ class ShopPagesController
     private function requireValidCsrfToken(): bool
     {
         $data = $this->app->request()->data;
-        $submittedToken = (string) ($data->csrf_token ?? '');
+        $submittedToken = $data->csrf_token ?? null;
         $sessionToken = $this->session->get('csrf_token');
-        if (is_string($sessionToken) && $sessionToken !== '' && hash_equals($sessionToken, $submittedToken)) {
+        if (
+            is_string($submittedToken)
+            && is_string($sessionToken)
+            && $sessionToken !== ''
+            && hash_equals($sessionToken, $submittedToken)
+        ) {
             return true;
         }
 
         $this->app->halt(400, 'Jeton de sécurité invalide.');
         return false;
+    }
+
+    /**
+     * Convert scalar form values to trimmed text and reject array/object input.
+     *
+     * @param mixed $value
+     */
+    private function requestString($value): string
+    {
+        return is_scalar($value) ? trim((string) $value) : '';
     }
 }

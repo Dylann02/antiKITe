@@ -38,6 +38,8 @@ $router->group('', function (Router $router) use ($config) {
 
         $router->group('/gestionnaire', function (Router $router) {
             $router->get('', [ShopPagesController::class, 'manager']);
+            $router->post('/produits', [ShopPagesController::class, 'createProduct']);
+            $router->post('/commandes/valider', [ShopPagesController::class, 'validateOrder']);
         }, [ManagerAccessMiddleware::class]);
 
         $router->group('/admin', function (Router $router) {

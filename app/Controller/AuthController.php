@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Utils\AuthService;
+use App\Model\User;
 use App\Utils\Config;
+use flight\database\SimplePdo;
 use flight\Engine;
 use flight\Session;
 
@@ -17,8 +18,8 @@ class AuthController
     /** @var Session */
     private $session;
 
-    /** @var AuthService */
-    private $auth;
+    /** @var SimplePdo */
+    private $db;
 
     /** @var Config */
     private $config;
@@ -26,11 +27,11 @@ class AuthController
     /**
      * @param Engine $app
      */
-    public function __construct(Engine $app, Session $session, AuthService $auth, Config $config)
+    public function __construct(Engine $app, Session $session, SimplePdo $db, Config $config)
     {
         $this->app = $app;
         $this->session = $session;
-        $this->auth = $auth;
+        $this->db = $db;
         $this->config = $config;
     }
 
@@ -51,7 +52,7 @@ class AuthController
             return;
         }
 
-        $user = $this->auth->authenticate($email, $password);
+        $user = (new User($this->db))->authenticate($email, $password);
         if ($user === null) {
             $this->renderLogin('Identifiant ou mot de passe incorrect.', $email);
             return;

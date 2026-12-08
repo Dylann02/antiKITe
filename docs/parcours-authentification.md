@@ -1,6 +1,6 @@
 # Parcours d'authentification et accès aux pages
 
-Ce document décrit le fonctionnement actuel de la connexion AniKiTe : du chargement de l'application à la page accessible selon le rôle, y compris les contrôles du middleware, la session, les migrations et les limites de la démonstration.
+Ce document décrit le fonctionnement actuel de la connexion AniKiTe : du chargement de l'application à la page accessible selon le rôle, y compris les contrôles du middleware, la session, les modèles ActiveRecord et les opérations disponibles dans l'espace gestionnaire.
 
 ## Vue d'ensemble
 
@@ -14,7 +14,7 @@ flowchart TD
     F --> G["POST /login : email, mot de passe, jeton CSRF"]
     G --> H{"Jeton CSRF valide ?"}
     H -- Non --> I["HTTP 400 : requête refusée"]
-    H -- Oui --> J["AuthService::authenticate()"]
+    H -- Oui --> J["User::authenticate()"]
     J --> K{"Email et mot de passe valides ?"}
     K -- Non --> L["Réafficher le login avec un message d'erreur"]
     K -- Oui --> M["Renouveler la session et enregistrer auth_user"]
@@ -59,7 +59,7 @@ Pour préparer une base neuve ou appliquer les migrations en attente :
 php runway migrate
 ```
 
-La migration SQLite [`20261207233000_create_users_and_roles.sql`](../migrations/20261207233000_create_users_and_roles.sql) crée les tables `roles` et `users`, puis insère les comptes de démonstration. Un fichier `.mysql.sql` correspondant est utilisé avec MySQL. La migration à appliquer dépend du pilote configuré.
+La migration SQLite [`20261207233000_create_users_and_roles.sql`](../migrations/20261207233000_create_users_and_roles.sql) crée les tables de départ `roles` et `users`, puis insère les comptes de démonstration. [`20261208110500_complete_shop_schema.sql`](../migrations/20261208110500_complete_shop_schema.sql) renomme `roles` en `role`, renomme le libellé du rôle en `libelle` et crée les tables de la boutique. [`20261208113717_add_product_image_url.sql`](../migrations/20261208113717_add_product_image_url.sql) ajoute l'URL d'image des produits. Des migrations `.mysql.sql` correspondantes sont utilisées avec MySQL.
 
 Le chemin SQLite défini par `DB_SQLITE_PATH` peut être absolu ou relatif à la racine du projet. Les migrations et le serveur doivent utiliser la même configuration et donc la même base.
 
@@ -99,7 +99,7 @@ La méthode `AuthController::login()` exécute les étapes suivantes :
 1. Lit `email`, `password` et `csrf_token` depuis les données de la requête.
 2. Compare le jeton envoyé avec celui de la session au moyen de `hash_equals`.
    - S'il est absent ou invalide, la requête s'arrête avec HTTP 400.
-3. Appelle [`AuthService::authenticate()`](../app/Utils/AuthService.php).
+3. Appelle [`User::authenticate()`](../app/Model/User.php).
 4. En cas d'identifiants incorrects, réaffiche le formulaire avec le message « Identifiant ou mot de passe incorrect. » et conserve l'email saisi.
 5. En cas de succès :
    - renouvelle l'identifiant de session (`regenerate(true)`) ;
@@ -107,14 +107,14 @@ La méthode `AuthController::login()` exécute les étapes suivantes :
    - génère et stocke un nouveau jeton CSRF ;
    - redirige l'utilisateur selon son rôle.
 
-`AuthService` normalise l'email (suppression des espaces et passage en minuscules), recherche l'utilisateur et son rôle dans `users` et `roles`, puis valide le mot de passe avec `password_verify`. Le mot de passe n'est pas ajouté à `auth_user`.
+Le modèle `User` normalise l'email (suppression des espaces et passage en minuscules), charge l'utilisateur et son rôle associé, puis valide le mot de passe avec `password_verify`. Le mot de passe n'est pas ajouté à `auth_user`. Les accès SQL se trouvent dans les modèles ; les contrôleurs appellent leurs méthodes.
 
 ### Données utilisées pour l'authentification
 
-- `roles` contient le nom du rôle (`visiteur`, `utilisateur`, `gestionnaire` ou `admin`).
+- `role` contient le libellé du rôle (`visiteur`, `utilisateur`, `gestionnaire` ou `admin`).
 - `users` contient `nom`, `prenom`, `email`, le hash du mot de passe et `role_id`.
-- `users.role_id` référence `roles.id`. C'est le nom du rôle lié qui est enregistré dans `auth_user` après authentification.
-- La requête de connexion fait une jointure entre ces deux tables ; une table manquante provoque donc une erreur SQL avant même la validation du mot de passe.
+- `users.role_id` référence `role.id`. C'est le libellé du rôle lié qui est enregistré dans `auth_user` après authentification.
+- Le modèle charge l'utilisateur puis son rôle associé ; une table manquante provoque donc une erreur SQL avant même la validation du mot de passe.
 
 ### Redirections après connexion
 
@@ -135,7 +135,12 @@ Toutes les pages protégées sont contrôlées côté serveur. Les liens cachés
 |---|---|---|
 | `GET /catalogue` | `AuthMiddleware` | `visiteur`, `utilisateur`, `gestionnaire`, `admin` |
 | `GET /panier` | `BasketAccessMiddleware` | `utilisateur` |
+| `POST /panier/ajouter` | `BasketAccessMiddleware` | `utilisateur` |
+| `POST /panier/quantite` | `BasketAccessMiddleware` | `utilisateur` |
+| `POST /panier/retirer` | `BasketAccessMiddleware` | `utilisateur` |
 | `GET /gestionnaire` | `ManagerAccessMiddleware` | `gestionnaire` |
+| `POST /gestionnaire/produits` | `ManagerAccessMiddleware` | `gestionnaire` |
+| `POST /gestionnaire/commandes/valider` | `ManagerAccessMiddleware` | `gestionnaire` |
 | `GET /admin` | `AdminAccessMiddleware` | `admin` |
 
 Les trois middlewares spécialisés héritent de [`AuthMiddleware`](../app/Middleware/AuthMiddleware.php) et remplacent sa liste de rôles autorisés :
@@ -166,7 +171,32 @@ Après l'autorisation, [`ShopPagesController`](../app/Controller/ShopPagesContro
 
 La navigation de [`app/views/partials/header.php`](../app/views/partials/header.php) affiche le catalogue à tous les utilisateurs connectés et masque les liens spécifiques selon le rôle. Cette logique améliore l'interface, mais les middlewares restent l'autorité pour l'accès réel.
 
-**État actuel :** ces pages sont des écrans de démonstration avec des données statiques. Les boutons du catalogue, du panier et de l'espace gestionnaire ne réalisent pas encore d'opération métier ; les chiffres du tableau de bord admin sont également statiques.
+### Modèles liés aux tables
+
+Chaque modèle étend `flight\ActiveRecord` et déclare explicitement sa table. Les contrôleurs injectent `SimplePdo`, puis appellent les méthodes des modèles : les requêtes et écritures ne sont pas placées dans les contrôleurs.
+
+| Modèle | Table |
+|---|---|
+| [`Role`](../app/Model/Role.php) | `role` |
+| [`User`](../app/Model/User.php) | `users` |
+| [`Address`](../app/Model/Address.php) | `adresse` |
+| [`Category`](../app/Model/Category.php) | `categorie` |
+| [`Product`](../app/Model/Product.php) | `produit` |
+| [`Basket`](../app/Model/Basket.php) | `panier` |
+| [`BasketItem`](../app/Model/BasketItem.php) | `detail_panier` |
+| [`Order`](../app/Model/Order.php) | `commande` |
+| [`OrderItem`](../app/Model/OrderItem.php) | `detail_commande` |
+| [`Post`](../app/Model/Post.php) | `posts` |
+
+### Espace gestionnaire
+
+`GET /gestionnaire` appelle `ShopPagesController::manager()`. Le contrôleur demande à `Category::allForSelect()` les catégories du formulaire et à `Order::managerOverview()` les totaux par statut et les cinq commandes récentes. La vue [`app/views/shop/manager.php`](../app/views/shop/manager.php) n'accède pas à la base et échappe toutes les valeurs affichées.
+
+- `POST /gestionnaire/produits` vérifie le jeton CSRF et les champs, vérifie que la catégorie existe, puis appelle `Product::createForManager()`. Le produit est associé à l'identifiant du gestionnaire connecté et est activé à la création.
+- `POST /gestionnaire/commandes/valider` vérifie le jeton CSRF, puis appelle `Order::validateForManager()`. Seule une commande « En attente » peut passer à « Validée » ; l'identifiant du gestionnaire et la date de validation sont enregistrés.
+- Les deux POST sont dans le groupe protégé par `ManagerAccessMiddleware` et exigent un jeton CSRF. Après une opération réussie, ils redirigent vers le tableau de bord et affichent un message temporaire en session ; une erreur de saisie réaffiche le formulaire avec les valeurs fournies.
+
+Le catalogue et le panier utilisent également les modèles `Product` et `Basket`. Les opérations d'ajout, de changement de quantité et de retrait du panier restent protégées par le middleware utilisateur et le jeton CSRF. Le tableau de bord admin conserve pour l'instant ses chiffres de démonstration.
 
 ## 6. Déconnexion
 
@@ -190,7 +220,7 @@ Si la migration apparaît déjà comme appliquée dans `_migrations` alors que l
 ### Identifiants refusés
 
 - Confirmer que la migration des rôles et utilisateurs a été appliquée sur la base utilisée par l'application.
-- Vérifier l'email (le service ignore la casse et les espaces extérieurs).
+- Vérifier l'email (le modèle ignore la casse et les espaces extérieurs).
 - Pour la démonstration locale, utiliser le mot de passe `test`.
 
 ### Redirection vers `/login`
@@ -205,7 +235,9 @@ La session existe, mais son rôle n'est pas autorisé pour la route demandée. U
 
 - Routes et groupes de middleware : [`app/config/routes.php`](../app/config/routes.php)
 - Authentification, redirections et déconnexion : [`app/Controller/AuthController.php`](../app/Controller/AuthController.php)
-- Recherche utilisateur et vérification du mot de passe : [`app/Utils/AuthService.php`](../app/Utils/AuthService.php)
+- Recherche utilisateur et vérification du mot de passe : [`app/Model/User.php`](../app/Model/User.php)
+- Modèles de la boutique : [`app/Model/`](../app/Model)
+- Catalogue, panier et espace gestionnaire : [`app/Controller/ShopPagesController.php`](../app/Controller/ShopPagesController.php)
 - Contrôle d'accès général : [`app/Middleware/AuthMiddleware.php`](../app/Middleware/AuthMiddleware.php)
 - Contrôles de rôle : [`app/Middleware/BasketAccessMiddleware.php`](../app/Middleware/BasketAccessMiddleware.php), [`app/Middleware/ManagerAccessMiddleware.php`](../app/Middleware/ManagerAccessMiddleware.php), [`app/Middleware/AdminAccessMiddleware.php`](../app/Middleware/AdminAccessMiddleware.php)
 - Comptes et tables de démonstration : [`migrations/20261207233000_create_users_and_roles.sql`](../migrations/20261207233000_create_users_and_roles.sql)

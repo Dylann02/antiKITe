@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Unit;
 
 use App\Controller\AuthController;
-use App\Utils\AuthService;
 use App\Utils\Config;
 use flight\database\SimplePdo;
 use flight\Engine;
@@ -47,7 +46,7 @@ class AuthControllerTest extends TestCase
 
         $app->expects($this->once())->method('redirect')->with($redirect);
 
-        $controller = new AuthController($app, $session, $this->createAuthService($role), $this->createConfig());
+        $controller = new AuthController($app, $session, $this->createDatabase($role), $this->createConfig());
         $controller->login();
     }
 
@@ -80,7 +79,7 @@ class AuthControllerTest extends TestCase
         $session->expects($this->never())->method('set');
         $session->expects($this->never())->method('regenerate');
 
-        $controller = new AuthController($app, $session, $this->createAuthService(), $this->createConfig());
+        $controller = new AuthController($app, $session, $this->createDatabase(), $this->createConfig());
         $controller->login();
     }
 
@@ -100,7 +99,7 @@ class AuthControllerTest extends TestCase
             ->with('csrf_token', $this->callback('is_string'))
             ->willReturnSelf();
 
-        $controller = new AuthController($app, $session, $this->createAuthService(), $this->createConfig());
+        $controller = new AuthController($app, $session, $this->createDatabase(), $this->createConfig());
         $controller->logout();
     }
 
@@ -133,7 +132,7 @@ class AuthControllerTest extends TestCase
             ],
         ]);
 
-        $controller = new AuthController($app, $session, $this->createAuthService(), $config);
+        $controller = new AuthController($app, $session, $this->createDatabase(), $config);
         $controller->showLogin();
     }
 
@@ -169,7 +168,7 @@ class AuthControllerTest extends TestCase
         return $app;
     }
 
-    private function createAuthService(string $role = 'admin'): AuthService
+    private function createDatabase(string $role = 'admin'): SimplePdo
     {
         $db = new SimplePdo('sqlite::memory:', null, null, [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
@@ -192,7 +191,7 @@ class AuthControllerTest extends TestCase
             [1, ucfirst($role), 'Compte', $role . '@example.test', password_hash('test', PASSWORD_DEFAULT), 1]
         );
 
-        return new AuthService($db);
+        return $db;
     }
 
     private function createConfig(): Config
