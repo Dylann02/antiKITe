@@ -29,7 +29,7 @@ $escape = static function (string $value): string {
             <nav aria-label="Navigation principale">
                 <a class="nav-link" href="<?= $escape($baseUrl . 'catalogue') ?>"<?= $currentPage === 'catalogue' ? ' aria-current="page"' : '' ?>>Catalogue</a>
                 <?php if (($authUser['role'] ?? null) === 'utilisateur'): ?>
-                    <a class="nav-link" href="<?= $escape($baseUrl . 'panier') ?>"<?= $currentPage === 'panier' ? ' aria-current="page"' : '' ?>>Panier <span>2</span></a>
+                    <a class="nav-link" href="<?= $escape($baseUrl . 'panier') ?>"<?= $currentPage === 'panier' ? ' aria-current="page"' : '' ?>>Panier</a>
                 <?php endif; ?>
                 <?php if (($authUser['role'] ?? null) === 'gestionnaire'): ?>
                     <a class="nav-link" href="<?= $escape($baseUrl . 'gestionnaire') ?>"<?= $currentPage === 'gestionnaire' ? ' aria-current="page"' : '' ?>>Gestionnaire</a>

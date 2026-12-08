@@ -175,20 +175,20 @@ class AuthControllerTest extends TestCase
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         ]);
-        $db->exec('CREATE TABLE roles (id INTEGER PRIMARY KEY, name TEXT NOT NULL)');
+        $db->exec('CREATE TABLE role (id INTEGER PRIMARY KEY, libelle TEXT NOT NULL)');
         $db->exec(
             'CREATE TABLE users (
                 id INTEGER PRIMARY KEY,
                 nom TEXT NOT NULL,
                 prenom TEXT NOT NULL,
                 email TEXT NOT NULL,
-                password TEXT NOT NULL,
+                password_hash TEXT NOT NULL,
                 role_id INTEGER NOT NULL
             )'
         );
-        $db->runQuery('INSERT INTO roles (id, name) VALUES (?, ?)', [1, $role]);
+        $db->runQuery('INSERT INTO role (id, libelle) VALUES (?, ?)', [1, $role]);
         $db->runQuery(
-            'INSERT INTO users (id, nom, prenom, email, password, role_id) VALUES (?, ?, ?, ?, ?, ?)',
+            'INSERT INTO users (id, nom, prenom, email, password_hash, role_id) VALUES (?, ?, ?, ?, ?, ?)',
             [1, ucfirst($role), 'Compte', $role . '@example.test', password_hash('test', PASSWORD_DEFAULT), 1]
         );
 
