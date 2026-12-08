@@ -3,7 +3,7 @@
 /** @var \Closure(string): string $escape */
 /** @var string $csrfToken */
 /** @var mixed $authUser */
-/** @var list<array{id: int, name: string, description: ?string, image: ?string, price: float, stock: int, epoque: ?string, etat: ?string, category: string}> $products */
+/** @var list<array{id: int, name: string, description: ?string, image: ?string, urlimage: ?string, price: float, stock: int, epoque: ?string, etat: ?string, category: string}> $products */
 $pageTitle = 'Catalogue';
 $price = static function (float $amount): string {
     return number_format($amount, 2, ',', ' ') . ' €';
@@ -28,7 +28,13 @@ require __DIR__ . '/../partials/header.php';
                     <span class="product-code">#ANT-<?= $product['id'] ?></span>
                     <span class="stock">Stock <?= $product['stock'] ?></span>
                 </div>
-                <div class="product-art" aria-hidden="true">🏺</div>
+                <div class="product-art">
+                    <?php if ($product['urlimage'] !== null): ?>
+                        <img class="product-image" src="<?= $escape($baseUrl . $product['urlimage']) ?>" alt="<?= $escape($product['name']) ?>" loading="lazy">
+                    <?php else: ?>
+                        <span aria-hidden="true">🏺</span>
+                    <?php endif; ?>
+                </div>
                 <div class="product-card-body">
                     <h2><?= $escape($product['name']) ?></h2>
                     <p>

@@ -3,7 +3,7 @@
 /** @var \Closure(string): string $escape */
 /** @var string $csrfToken */
 /** @var int|null $basketId */
-/** @var list<array{productId: int, name: string, epoque: ?string, quantity: int, unitPrice: float, subtotal: float}> $items */
+/** @var list<array{productId: int, name: string, urlimage: ?string, epoque: ?string, quantity: int, unitPrice: float, subtotal: float}> $items */
 /** @var int $itemCount */
 /** @var float $subtotal */
 /** @var float $shippingCost */
@@ -39,7 +39,11 @@ require __DIR__ . '/../partials/header.php';
                             <tr>
                                 <td>
                                     <div class="basket-product">
-                                        <span class="basket-art" aria-hidden="true">🏺</span>
+                                        <?php if ($item['urlimage'] !== null): ?>
+                                            <img class="basket-art" src="<?= $escape($baseUrl . $item['urlimage']) ?>" alt="" loading="lazy">
+                                        <?php else: ?>
+                                            <span class="basket-art" aria-hidden="true">🏺</span>
+                                        <?php endif; ?>
                                         <span>
                                             <strong><?= $escape($item['name']) ?></strong>
                                             <?php if ($item['epoque'] !== null && $item['epoque'] !== ''): ?>

@@ -107,6 +107,7 @@ class PhpViewTest extends TestCase
             'items' => [[
                 'productId' => 1,
                 'name' => '<script>alert(1)</script>',
+                'urlimage' => 'assets/images/pendule.jpg',
                 'epoque' => 'XVIIIe',
                 'quantity' => 2,
                 'unitPrice' => 12.5,
@@ -133,6 +134,7 @@ class PhpViewTest extends TestCase
         $this->assertStringContainsString('25,00 €', $html);
         $this->assertStringContainsString('110,00 €', $html);
         $this->assertStringContainsString('14 Rue de Turenne', $html);
+        $this->assertStringContainsString('src="/assets/images/pendule.jpg"', $html);
     }
 
     public function testCatalogueViewRendersProductsAndOnlyOffersCartActionsToUsers(): void
@@ -145,6 +147,7 @@ class PhpViewTest extends TestCase
             'name' => '<script>alert(1)</script>',
             'description' => null,
             'image' => null,
+            'urlimage' => 'assets/images/pendule.jpg',
             'price' => 640.0,
             'stock' => 2,
             'epoque' => '1925',

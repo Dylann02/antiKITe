@@ -77,6 +77,7 @@ class ShopPagesControllerTest extends TestCase
             nom TEXT NOT NULL,
             description TEXT,
             image TEXT,
+            urlimage TEXT,
             epoque TEXT,
             etat TEXT,
             prix DECIMAL NOT NULL,

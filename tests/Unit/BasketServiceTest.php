@@ -51,6 +51,7 @@ class BasketServiceTest extends TestCase
                 id INTEGER PRIMARY KEY,
                 nom TEXT NOT NULL,
                 epoque TEXT,
+                urlimage TEXT,
                 prix DECIMAL(10, 2) NOT NULL,
                 stock INTEGER NOT NULL DEFAULT 0,
                 actif BOOLEAN NOT NULL DEFAULT 1
@@ -75,12 +76,12 @@ class BasketServiceTest extends TestCase
         );
         $this->db->runQuery('INSERT INTO panier (id, user_id) VALUES (?, ?)', [9, 1]);
         $this->db->runQuery(
-            'INSERT INTO produit (id, nom, epoque, prix, stock) VALUES (?, ?, ?, ?, ?)',
-            [1, 'Pendule cartel Louis XV', 'XVIIIe', 1850, 3]
+            'INSERT INTO produit (id, nom, epoque, urlimage, prix, stock) VALUES (?, ?, ?, ?, ?, ?)',
+            [1, 'Pendule cartel Louis XV', 'XVIIIe', 'assets/images/pendule.jpg', 1850, 3]
         );
         $this->db->runQuery(
-            'INSERT INTO produit (id, nom, epoque, prix, stock) VALUES (?, ?, ?, ?, ?)',
-            [2, 'Lampe de bureau Art Déco', '1925', 640, 2]
+            'INSERT INTO produit (id, nom, epoque, urlimage, prix, stock) VALUES (?, ?, ?, ?, ?, ?)',
+            [2, 'Lampe de bureau Art Déco', '1925', null, 640, 2]
         );
         $this->db->runQuery(
             'INSERT INTO detail_panier (id, panier_id, produit_id, quantite) VALUES (?, ?, ?, ?)',
@@ -106,6 +107,7 @@ class BasketServiceTest extends TestCase
                 [
                     'productId' => 1,
                     'name' => 'Pendule cartel Louis XV',
+                    'urlimage' => 'assets/images/pendule.jpg',
                     'epoque' => 'XVIIIe',
                     'quantity' => 1,
                     'unitPrice' => 1850.0,
@@ -114,6 +116,7 @@ class BasketServiceTest extends TestCase
                 [
                     'productId' => 2,
                     'name' => 'Lampe de bureau Art Déco',
+                    'urlimage' => null,
                     'epoque' => '1925',
                     'quantity' => 2,
                     'unitPrice' => 640.0,

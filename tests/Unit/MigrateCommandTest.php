@@ -236,6 +236,33 @@ class MigrateCommandTest extends TestCase
         ));
     }
 
+    public function testProductImageMigrationAddsNullableUrlimageColumn(): void
+    {
+        $db = new SimplePdo('sqlite::memory:', null, null, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        ]);
+        $db->exec('CREATE TABLE produit (id INTEGER PRIMARY KEY, nom TEXT NOT NULL, image TEXT)');
+
+        $migrationPath = dirname(__DIR__, 2) . '/migrations/20261208113717_add_product_image_url.sql';
+        $sql = file_get_contents($migrationPath);
+        $this->assertNotFalse($sql);
+        foreach ($this->splitSql($sql) as $statement) {
+            $db->exec($statement);
+        }
+
+        $db->runQuery('INSERT INTO produit (id, nom, image, urlimage) VALUES (?, ?, ?, ?)', [
+            1,
+            'Pendule test',
+            null,
+            'assets/images/pendule.jpg',
+        ]);
+        $this->assertSame(
+            'assets/images/pendule.jpg',
+            $db->fetchField('SELECT urlimage FROM produit WHERE id = ?', [1])
+        );
+    }
+
 
     public function testSplitSqlPreservesUtf8Characters(): void
     {

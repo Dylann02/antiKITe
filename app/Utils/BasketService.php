@@ -21,7 +21,7 @@ final class BasketService
     /**
      * @return array{
      *     basketId: ?int,
-     *     items: list<array{productId: int, name: string, epoque: ?string, quantity: int, unitPrice: float, subtotal: float}>,
+     *     items: list<array{productId: int, name: string, urlimage: ?string, epoque: ?string, quantity: int, unitPrice: float, subtotal: float}>,
      *     itemCount: int,
      *     subtotal: float,
      *     address: ?array{nom: string, prenom: string, telephone: ?string, rue: string, ville: string, code_postal: string, pays: string}
@@ -40,7 +40,8 @@ final class BasketService
 
         if ($basketId !== null) {
             foreach ($this->db->fetchAll(
-                'SELECT produit.id AS product_id, produit.nom, produit.epoque, produit.prix, detail_panier.quantite
+                'SELECT produit.id AS product_id, produit.nom, produit.urlimage, produit.epoque,
+                        produit.prix, detail_panier.quantite
                  FROM detail_panier
                  INNER JOIN produit ON produit.id = detail_panier.produit_id
                  WHERE detail_panier.panier_id = ?
@@ -55,6 +56,9 @@ final class BasketService
                 $items[] = [
                     'productId' => (int) $data['product_id'],
                     'name' => (string) $data['nom'],
+                    'urlimage' => $this->localImagePath(
+                        isset($data['urlimage']) ? (string) $data['urlimage'] : null
+                    ),
                     'epoque' => isset($data['epoque']) ? (string) $data['epoque'] : null,
                     'quantity' => $quantity,
                     'unitPrice' => $unitPrice,
@@ -222,5 +226,17 @@ final class BasketService
             'UPDATE panier SET updated_at = CURRENT_TIMESTAMP WHERE id = ?',
             [$basketId]
         );
+    }
+
+    private function localImagePath(?string $path): ?string
+    {
+        if ($path === null || !preg_match(
+            '~\Aassets/images/[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*\.(?:avif|gif|jpe?g|png|webp)\z~iD',
+            $path
+        )) {
+            return null;
+        }
+
+        return $path;
     }
 }
