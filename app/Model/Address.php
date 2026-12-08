@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Model;
 
+use DomainException;
 use flight\ActiveRecord;
 
 /**
@@ -28,5 +29,23 @@ class Address extends ActiveRecord
     public function __construct($databaseConnection)
     {
         parent::__construct($databaseConnection, 'adresse');
+    }
+
+    public function createForUser(int $userId, string $street, string $city, string $postalCode, string $country): void
+    {
+        $existingAddress = (new self($this->getDatabaseConnection()))
+            ->eq('user_id', $userId)
+            ->find();
+        if ($existingAddress instanceof self && $existingAddress->isHydrated()) {
+            throw new DomainException('Une adresse de livraison est déjà enregistrée.');
+        }
+
+        $address = new self($this->getDatabaseConnection());
+        $address->user_id = $userId;
+        $address->rue = $street;
+        $address->ville = $city;
+        $address->code_postal = $postalCode;
+        $address->pays = $country;
+        $address->insert();
     }
 }

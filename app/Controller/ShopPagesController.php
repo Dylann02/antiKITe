@@ -6,6 +6,7 @@ namespace App\Controller;
 
 use App\Model\Basket;
 use App\Model\Category;
+use App\Model\Address;
 use App\Model\Order;
 use App\Model\Product;
 use App\Utils\Config;
@@ -59,9 +60,74 @@ class ShopPagesController
             return;
         }
 
+        $successMessage = $this->session->get('order_flash');
+        if (is_string($successMessage)) {
+            $this->session->delete('order_flash');
+        }
+        $addressSuccess = $this->session->get('address_flash');
+        if (is_string($addressSuccess)) {
+            $this->session->delete('address_flash');
+        }
+        $addressError = $this->session->get('address_error');
+        if (is_string($addressError)) {
+            $this->session->delete('address_error');
+        }
         $basketData = (new Basket($this->db))->pageDataForUser($authUser['id']);
 
-        $this->renderPage('shop/basket', 'panier', $basketData);
+        $this->renderPage('shop/basket', 'panier', array_merge($basketData, [
+            'successMessage' => is_string($successMessage)
+                ? $successMessage
+                : (is_string($addressSuccess) ? $addressSuccess : null),
+            'errorMessage' => is_string($addressError) ? $addressError : null,
+        ]));
+    }
+
+    public function saveAddress(): void
+    {
+        $userId = $this->requireUserId();
+        if ($userId === null || !$this->requireValidCsrfToken()) {
+            return;
+        }
+
+        $data = $this->app->request()->data;
+        $street = $this->requestString($data->rue ?? null);
+        $postalCode = $this->requestString($data->code_postal ?? null);
+        $city = $this->requestString($data->ville ?? null);
+        $country = $this->requestString($data->pays ?? null);
+        if ($street === '' || $postalCode === '' || $city === '' || $country === '') {
+            $this->session->set('address_error', 'Renseignez tous les champs de l’adresse de livraison.');
+            $this->app->redirect($this->config->baseUrl() . 'panier');
+            return;
+        }
+
+        try {
+            (new Address($this->db))->createForUser($userId, $street, $city, $postalCode, $country);
+        } catch (DomainException $e) {
+            $this->session->set('address_error', $e->getMessage());
+            $this->app->redirect($this->config->baseUrl() . 'panier');
+            return;
+        }
+
+        $this->session->set('address_flash', 'Votre adresse de livraison a été enregistrée.');
+        $this->app->redirect($this->config->baseUrl() . 'panier');
+    }
+
+    public function placeOrder(): void
+    {
+        $userId = $this->requireUserId();
+        if ($userId === null || !$this->requireValidCsrfToken()) {
+            return;
+        }
+
+        try {
+            (new Order($this->db))->placeFromBasket($userId);
+        } catch (DomainException $e) {
+            $this->app->halt(409, $e->getMessage());
+            return;
+        }
+
+        $this->session->set('order_flash', 'Votre commande a été envoyée au gestionnaire pour validation.');
+        $this->app->redirect($this->config->baseUrl() . 'panier');
     }
 
     public function addToBasket(): void
@@ -260,6 +326,39 @@ class ShopPagesController
         }
 
         $this->session->set('manager_flash', 'La commande a été validée.');
+        $this->app->redirect($this->config->baseUrl() . 'gestionnaire');
+    }
+
+    public function shipOrder(): void
+    {
+        $managerId = $this->requireUserId();
+        if ($managerId === null || !$this->requireValidCsrfToken()) {
+            return;
+        }
+
+        $orderId = filter_var(
+            $this->app->request()->data->order_id ?? null,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+        if ($orderId === false || $orderId === null) {
+            $this->app->halt(400, 'Identifiant de commande invalide.');
+            return;
+        }
+
+        try {
+            $shipped = (new Order($this->db))->shipForManager((int) $orderId);
+        } catch (DomainException $e) {
+            $this->app->halt(409, $e->getMessage());
+            return;
+        }
+
+        if (!$shipped) {
+            $this->app->halt(404, 'Commande introuvable.');
+            return;
+        }
+
+        $this->session->set('manager_flash', 'La commande a été marquée comme expédiée.');
         $this->app->redirect($this->config->baseUrl() . 'gestionnaire');
     }
 

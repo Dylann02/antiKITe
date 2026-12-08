@@ -24,6 +24,13 @@ require __DIR__ . '/../partials/header.php';
     <a class="button button-secondary" href="<?= $escape($baseUrl . 'catalogue') ?>">← Retour au catalogue</a>
 </section>
 
+<?php if (is_string($successMessage ?? null) && $successMessage !== ''): ?>
+    <p class="manager-feedback manager-feedback-success" role="status"><?= $escape($successMessage) ?></p>
+<?php endif; ?>
+<?php if (is_string($errorMessage ?? null) && $errorMessage !== ''): ?>
+    <p class="manager-feedback manager-feedback-error" role="alert"><?= $escape($errorMessage) ?></p>
+<?php endif; ?>
+
 <div class="basket-layout">
     <section class="panel">
         <div class="table-wrap">
@@ -91,7 +98,31 @@ require __DIR__ . '/../partials/header.php';
             <div class="panel-body">
                 <h2 class="section-title">Adresse de livraison</h2>
                 <?php if ($address === null): ?>
-                    <p class="subheading">Aucune adresse enregistrée.</p>
+                    <p class="subheading">Saisissez l’adresse où vous souhaitez recevoir votre commande.</p>
+                    <form action="<?= $escape($baseUrl . 'panier/adresse') ?>" method="post">
+                        <input type="hidden" name="csrf_token" value="<?= $escape($csrfToken) ?>">
+                        <div class="form-grid">
+                            <div class="field field-wide">
+                                <label for="delivery-street">Rue et numéro</label>
+                                <input id="delivery-street" name="rue" type="text" autocomplete="street-address" required maxlength="255">
+                            </div>
+                            <div class="field">
+                                <label for="delivery-postal-code">Code postal</label>
+                                <input id="delivery-postal-code" name="code_postal" type="text" autocomplete="postal-code" required maxlength="32">
+                            </div>
+                            <div class="field">
+                                <label for="delivery-city">Ville</label>
+                                <input id="delivery-city" name="ville" type="text" autocomplete="address-level2" required maxlength="120">
+                            </div>
+                            <div class="field field-wide">
+                                <label for="delivery-country">Pays</label>
+                                <input id="delivery-country" name="pays" type="text" autocomplete="country-name" value="France" required maxlength="120">
+                            </div>
+                            <div class="field field-wide">
+                                <button class="button" type="submit">Enregistrer l’adresse</button>
+                            </div>
+                        </div>
+                    </form>
                 <?php else: ?>
                     <p class="subheading">Adresse enregistrée dans votre carnet.</p>
                     <address class="address">
@@ -111,7 +142,14 @@ require __DIR__ . '/../partials/header.php';
                 <div class="summary-row"><span>Sous-total articles</span><span class="mono"><?= $escape($price($subtotal)) ?></span></div>
                 <div class="summary-row"><span>Transport sécurisé</span><span class="mono"><?= $escape($price($shippingCost)) ?></span></div>
                 <div class="summary-row summary-total"><span>Total TTC</span><span class="mono"><?= $escape($price($total)) ?></span></div>
-                <p class="subheading">La validation des commandes n’est pas encore disponible.</p>
+                <?php if ($items !== [] && $address !== null): ?>
+                    <form action="<?= $escape($baseUrl . 'panier/commander') ?>" method="post">
+                        <input type="hidden" name="csrf_token" value="<?= $escape($csrfToken) ?>">
+                        <button class="button" type="submit">Passer la commande</button>
+                    </form>
+                <?php elseif ($items !== []): ?>
+                    <p class="subheading">Ajoutez une adresse de livraison pour passer commande.</p>
+                <?php endif; ?>
             </div>
         </section>
     </aside>

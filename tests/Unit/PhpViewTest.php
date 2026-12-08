@@ -135,6 +135,36 @@ class PhpViewTest extends TestCase
         $this->assertStringContainsString('110,00 €', $html);
         $this->assertStringContainsString('14 Rue de Turenne', $html);
         $this->assertStringContainsString('src="/assets/images/pendule.jpg"', $html);
+        $this->assertStringContainsString('/panier/commander', $html);
+        $this->assertStringContainsString('name="csrf_token" value="test-token"', $html);
+    }
+
+    public function testBasketViewOffersAddressFormWhenAddressIsMissing(): void
+    {
+        $view = new View(dirname(__DIR__, 2) . '/app/views');
+        $view->extension = '.php';
+        $view->restrictToPath = true;
+
+        $html = $view->fetch('shop/basket', [
+            'baseUrl' => '/',
+            'authUser' => ['id' => 7, 'name' => 'Compte test', 'role' => 'utilisateur'],
+            'csrfToken' => 'test-token',
+            'currentPage' => 'panier',
+            'basketId' => null,
+            'items' => [],
+            'itemCount' => 0,
+            'subtotal' => 0.0,
+            'shippingCost' => 0.0,
+            'total' => 0.0,
+            'address' => null,
+        ]);
+
+        $this->assertStringContainsString('/panier/adresse', $html);
+        $this->assertStringContainsString('name="rue"', $html);
+        $this->assertStringContainsString('name="code_postal"', $html);
+        $this->assertStringContainsString('name="ville"', $html);
+        $this->assertStringContainsString('name="pays"', $html);
+        $this->assertStringContainsString('name="csrf_token" value="test-token"', $html);
     }
 
     public function testCatalogueViewRendersProductsAndOnlyOffersCartActionsToUsers(): void

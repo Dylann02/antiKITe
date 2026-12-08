@@ -143,6 +143,7 @@ require __DIR__ . '/../partials/header.php';
                                 }
                                 $status = (string) ($order['status'] ?? '');
                                 $isPending = ($order['canValidate'] ?? false) === true;
+                                $canShip = ($order['canShip'] ?? false) === true;
                                 ?>
                                 <tr>
                                     <td class="mono"><?= $escape($order['reference'] ?? '') ?></td>
@@ -165,6 +166,12 @@ require __DIR__ . '/../partials/header.php';
                                                 <input type="hidden" name="csrf_token" value="<?= $escape($csrfToken) ?>">
                                                 <input type="hidden" name="order_id" value="<?= $escape($order['id'] ?? '') ?>">
                                                 <button class="button add-button" type="submit">Valider</button>
+                                            </form>
+                                        <?php elseif ($canShip): ?>
+                                            <form action="<?= $escape($baseUrl) ?>gestionnaire/commandes/expedier" method="post">
+                                                <input type="hidden" name="csrf_token" value="<?= $escape($csrfToken) ?>">
+                                                <input type="hidden" name="order_id" value="<?= $escape($order['id'] ?? '') ?>">
+                                                <button class="button add-button" type="submit">Marquer expédiée</button>
                                             </form>
                                         <?php else: ?>
                                             <span class="subheading">Aucune action</span>

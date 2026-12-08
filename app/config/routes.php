@@ -34,12 +34,15 @@ $router->group('', function (Router $router) use ($config) {
             $router->post('/ajouter', [ShopPagesController::class, 'addToBasket']);
             $router->post('/quantite', [ShopPagesController::class, 'updateBasketQuantity']);
             $router->post('/retirer', [ShopPagesController::class, 'removeFromBasket']);
+            $router->post('/adresse', [ShopPagesController::class, 'saveAddress']);
+            $router->post('/commander', [ShopPagesController::class, 'placeOrder']);
         }, [BasketAccessMiddleware::class]);
 
         $router->group('/gestionnaire', function (Router $router) {
             $router->get('', [ShopPagesController::class, 'manager']);
             $router->post('/produits', [ShopPagesController::class, 'createProduct']);
             $router->post('/commandes/valider', [ShopPagesController::class, 'validateOrder']);
+            $router->post('/commandes/expedier', [ShopPagesController::class, 'shipOrder']);
         }, [ManagerAccessMiddleware::class]);
 
         $router->group('/admin', function (Router $router) {

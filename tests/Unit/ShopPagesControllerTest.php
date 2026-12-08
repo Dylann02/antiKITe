@@ -125,6 +125,71 @@ class ShopPagesControllerTest extends TestCase
         $this->assertSame(1, (int) $db->fetchField('SELECT quantite FROM detail_panier WHERE produit_id = ?', [1]));
     }
 
+    public function testSaveAddressStoresDeliveryAddressForAuthenticatedUser(): void
+    {
+        $request = new \stdClass();
+        $request->data = new Collection([
+            'csrf_token' => 'valid-token',
+            'rue' => '14 rue de Turenne',
+            'code_postal' => '75004',
+            'ville' => 'Paris',
+            'pays' => 'France',
+        ]);
+        $app = $this->createApp($request);
+        $app->expects($this->once())->method('redirect')->with('/panier');
+        $session = $this->createSession();
+        $session->expects($this->once())->method('set')->with(
+            'address_flash',
+            'Votre adresse de livraison a été enregistrée.'
+        );
+        $db = $this->createDatabase();
+
+        (new ShopPagesController($app, new Config(['app' => ['base_url' => '/']]), $session, $db))->saveAddress();
+
+        $address = $db->fetchRow('SELECT user_id, rue, code_postal, ville, pays FROM adresse');
+        $this->assertNotNull($address);
+        $this->assertSame([
+            'user_id' => 7,
+            'rue' => '14 rue de Turenne',
+            'code_postal' => '75004',
+            'ville' => 'Paris',
+            'pays' => 'France',
+        ], $address->getData());
+    }
+
+    public function testPlaceOrderCreatesPendingOrderAndClearsBasket(): void
+    {
+        $request = new \stdClass();
+        $request->data = new Collection(['csrf_token' => 'valid-token']);
+        $app = $this->createApp($request);
+        $app->expects($this->once())->method('redirect')->with('/panier');
+        $session = $this->createSession();
+        $session->expects($this->once())->method('set')->with(
+            'order_flash',
+            'Votre commande a été envoyée au gestionnaire pour validation.'
+        );
+
+        $db = $this->createDatabase();
+        $db->runQuery('INSERT INTO adresse (id, user_id, rue, ville, code_postal, pays) VALUES (?, ?, ?, ?, ?, ?)', [1, 7, 'Rue Test', 'Paris', '75001', 'France']);
+        $db->runQuery('INSERT INTO produit (id, nom, prix, stock, categorie_id, actif, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)', [1, 'Pendule', 25, 3, 1, 1, 7]);
+        $db->runQuery('INSERT INTO panier (id, user_id) VALUES (?, ?)', [1, 7]);
+        $db->runQuery('INSERT INTO detail_panier (panier_id, produit_id, quantite) VALUES (?, ?, ?)', [1, 1, 2]);
+
+        (new ShopPagesController($app, new Config(['app' => ['base_url' => '/']]), $session, $db))->placeOrder();
+
+        $order = $db->fetchRow('SELECT user_id, adresse_id, total, statut FROM commande');
+        $this->assertNotNull($order);
+        $orderData = $order->getData();
+        $this->assertSame(7, (int) $orderData['user_id']);
+        $this->assertSame(1, (int) $orderData['adresse_id']);
+        $this->assertSame(135.0, (float) $orderData['total']);
+        $this->assertSame('En attente', $orderData['statut']);
+        $this->assertSame(1, (int) $db->fetchField('SELECT COUNT(*) FROM detail_commande'));
+        $this->assertSame(25.0, (float) $db->fetchField('SELECT prix_unitaire FROM detail_commande'));
+        $this->assertSame(1, (int) $db->fetchField('SELECT stock FROM produit WHERE id = 1'));
+        $this->assertSame(0, (int) $db->fetchField('SELECT COUNT(*) FROM detail_panier'));
+    }
+
     public function testCreateProductPersistsValidatedManagerInput(): void
     {
         $request = new Request();
@@ -299,6 +364,28 @@ class ShopPagesControllerTest extends TestCase
         $this->assertSame('Validée', $orderData['statut']);
         $this->assertSame(7, (int) $orderData['gestionnaire_id']);
         $this->assertNotEmpty($orderData['date_validation']);
+    }
+
+    public function testShipOrderMovesValidatedOrderToShipped(): void
+    {
+        $request = new \stdClass();
+        $request->data = new Collection(['csrf_token' => 'valid-token', 'order_id' => '1']);
+        $app = $this->createApp($request);
+        $app->expects($this->once())->method('redirect')->with('/gestionnaire');
+        $session = $this->createSession(['id' => 7, 'name' => 'Gestionnaire', 'role' => 'gestionnaire']);
+        $session->expects($this->once())->method('set')->with(
+            'manager_flash',
+            'La commande a été marquée comme expédiée.'
+        );
+        $db = $this->createDatabase();
+        $db->runQuery(
+            'INSERT INTO commande (id, user_id, adresse_id, total, statut) VALUES (?, ?, ?, ?, ?)',
+            [1, 2, 3, 125.5, 'Validée']
+        );
+
+        (new ShopPagesController($app, new Config(['app' => ['base_url' => '/']]), $session, $db))->shipOrder();
+
+        $this->assertSame('Expédiée', $db->fetchField('SELECT statut FROM commande WHERE id = 1'));
     }
 
     /**
