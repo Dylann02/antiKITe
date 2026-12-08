@@ -31,7 +31,7 @@ require __DIR__ . '/../partials/header.php';
             <div><p class="eyebrow">Table produit</p><h2>Ajouter une antiquité</h2></div>
         </div>
         <div class="panel-body">
-            <form action="<?= $escape($baseUrl) ?>gestionnaire/produits" method="post">
+            <form action="<?= $escape($baseUrl) ?>gestionnaire/produits" method="post" enctype="multipart/form-data">
                 <input type="hidden" name="csrf_token" value="<?= $escape($csrfToken) ?>">
                 <div class="form-grid">
                     <div class="field field-wide">
@@ -84,6 +84,12 @@ require __DIR__ . '/../partials/header.php';
                         <label for="product-description">Description</label>
                         <textarea id="product-description" name="description"
                                   placeholder="Matériaux, provenance, dimensions..."><?= $escape($productForm['description'] ?? '') ?></textarea>
+                    </div>
+                    <div class="field field-wide">
+                        <label for="product-image">Image de l'antiquité</label>
+                        <input id="product-image" name="image" type="file"
+                               accept="image/avif,image/gif,image/jpeg,image/png,image/webp">
+                        <small>Facultative · AVIF, GIF, JPEG, PNG ou WebP · 5 Mo maximum.</small>
                     </div>
                     <div class="field field-wide">
                         <button class="button" type="submit" <?= $categories === [] ? 'disabled' : '' ?>>

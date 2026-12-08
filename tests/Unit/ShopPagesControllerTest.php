@@ -8,6 +8,7 @@ use App\Controller\ShopPagesController;
 use App\Utils\Config;
 use flight\database\SimplePdo;
 use flight\Engine;
+use flight\net\Request;
 use flight\Session;
 use flight\util\Collection;
 use PDO;
@@ -126,7 +127,7 @@ class ShopPagesControllerTest extends TestCase
 
     public function testCreateProductPersistsValidatedManagerInput(): void
     {
-        $request = new \stdClass();
+        $request = new Request();
         $request->data = new Collection([
             'csrf_token' => 'valid-token',
             'nom' => 'Pendule ancienne',
@@ -137,6 +138,7 @@ class ShopPagesControllerTest extends TestCase
             'stock' => '2',
             'description' => 'Mouvement révisé',
         ]);
+        $request->files = new Collection();
         $app = $this->createApp($request);
         $app->expects($this->once())->method('redirect')->with('/gestionnaire');
         $session = $this->createSession(['id' => 7, 'name' => 'Gestionnaire', 'role' => 'gestionnaire']);
@@ -174,7 +176,7 @@ class ShopPagesControllerTest extends TestCase
 
     public function testCreateProductRejectsInvalidCsrfTokenWithoutWriting(): void
     {
-        $request = new \stdClass();
+        $request = new Request();
         $request->data = new Collection([
             'csrf_token' => 'invalid-token',
             'nom' => 'Pendule ancienne',
@@ -182,6 +184,7 @@ class ShopPagesControllerTest extends TestCase
             'prix' => '125.50',
             'stock' => '2',
         ]);
+        $request->files = new Collection();
         $app = $this->createApp($request);
         $app->expects($this->once())->method('halt')->with(400, 'Jeton de sécurité invalide.');
         $app->expects($this->never())->method('redirect');
@@ -198,6 +201,70 @@ class ShopPagesControllerTest extends TestCase
         $controller->createProduct();
 
         $this->assertSame(0, (int) $db->fetchField('SELECT COUNT(*) FROM produit'));
+    }
+
+    public function testCreateProductRejectsFailedImageUploadWithoutWriting(): void
+    {
+        $request = new Request();
+        $request->data = new Collection([
+            'csrf_token' => 'valid-token',
+            'nom' => 'Pendule ancienne',
+            'categorie_id' => '1',
+            'prix' => '125.50',
+            'stock' => '2',
+        ]);
+        $request->files = new Collection([
+            'image' => [
+                'name' => 'image.png',
+                'type' => 'image/png',
+                'size' => 6 * 1024 * 1024,
+                'tmp_name' => '',
+                'error' => UPLOAD_ERR_INI_SIZE,
+            ],
+        ]);
+        $app = $this->createApp($request);
+        $app->expects($this->once())
+            ->method('render')
+            ->with('shop/manager', $this->callback(static function (array $data): bool {
+                return $data['errorMessage'] === 'Le téléversement de l’image a échoué. Réessayez.';
+            }));
+        $app->expects($this->never())->method('redirect');
+        $session = $this->createSession(['id' => 7, 'name' => 'Gestionnaire', 'role' => 'gestionnaire']);
+        $db = $this->createDatabase();
+        $db->runQuery('INSERT INTO categorie (id, libelle) VALUES (?, ?)', [1, 'Horlogerie']);
+
+        $controller = new ShopPagesController(
+            $app,
+            new Config(['app' => ['base_url' => '/']]),
+            $session,
+            $db
+        );
+        $controller->createProduct();
+
+        $this->assertSame(0, (int) $db->fetchField('SELECT COUNT(*) FROM produit'));
+    }
+
+    public function testProductModelPersistsTheUploadedImagePath(): void
+    {
+        $db = $this->createDatabase();
+        $db->runQuery('INSERT INTO categorie (id, libelle) VALUES (?, ?)', [1, 'Horlogerie']);
+
+        (new \App\Model\Product($db))->createForManager(
+            'Pendule ancienne',
+            1,
+            null,
+            null,
+            125.5,
+            1,
+            null,
+            7,
+            'assets/images/products/0123456789abcdef0123456789abcdef.jpg'
+        );
+
+        $this->assertSame(
+            'assets/images/products/0123456789abcdef0123456789abcdef.jpg',
+            $db->fetchField('SELECT urlimage FROM produit')
+        );
     }
 
     public function testValidateOrderUpdatesItsStatusAndManager(): void
@@ -237,7 +304,7 @@ class ShopPagesControllerTest extends TestCase
     /**
      * @return Engine&MockObject
      */
-    private function createApp(\stdClass $request): Engine
+    private function createApp(object $request): Engine
     {
         $app = $this->getMockBuilder(Engine::class)
             ->disableOriginalConstructor()

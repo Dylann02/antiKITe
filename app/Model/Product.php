@@ -87,13 +87,14 @@ class Product extends ActiveRecord
         float $price,
         int $stock,
         ?string $description,
-        int $managerId
+        int $managerId,
+        ?string $imagePath = null
     ): void {
         $this->copyFrom([
             'nom' => $name,
             'description' => $description,
             'image' => null,
-            'urlimage' => null,
+            'urlimage' => $imagePath,
             'prix' => $price,
             'stock' => $stock,
             'epoque' => $era,

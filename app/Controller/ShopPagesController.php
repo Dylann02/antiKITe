@@ -12,6 +12,7 @@ use App\Utils\Config;
 use DomainException;
 use flight\database\SimplePdo;
 use flight\Engine;
+use flight\net\UploadedFile;
 use flight\Session;
 
 class ShopPagesController
@@ -203,6 +204,16 @@ class ShopPagesController
             return;
         }
 
+        try {
+            $imagePath = $this->storeProductImage();
+        } catch (DomainException $e) {
+            $this->renderManagerPage(null, $e->getMessage(), $formData);
+            return;
+        } catch (\RuntimeException $e) {
+            $this->renderManagerPage(null, 'Impossible d’enregistrer l’image. Réessayez.', $formData);
+            return;
+        }
+
         (new Product($this->db))->createForManager(
             $formData['nom'],
             (int) $categoryId,
@@ -211,7 +222,8 @@ class ShopPagesController
             (float) $price,
             (int) $stock,
             $formData['description'] !== '' ? $formData['description'] : null,
-            $managerId
+            $managerId,
+            $imagePath
         );
 
         $this->session->set('manager_flash', 'L’antiquité a été ajoutée à l’inventaire.');
@@ -324,5 +336,74 @@ class ShopPagesController
     private function requestString($value): string
     {
         return is_scalar($value) ? trim((string) $value) : '';
+    }
+
+    private function storeProductImage(): ?string
+    {
+        $uploadedFiles = $this->app->request()->getUploadedFiles();
+        $image = $uploadedFiles['image'] ?? null;
+        if ($image === null) {
+            return null;
+        }
+        if (!$image instanceof UploadedFile) {
+            throw new DomainException('Le fichier image envoyé est invalide.');
+        }
+        if ($image->getError() === UPLOAD_ERR_NO_FILE) {
+            return null;
+        }
+        if ($image->getError() !== UPLOAD_ERR_OK) {
+            throw new DomainException('Le téléversement de l’image a échoué. Réessayez.');
+        }
+        if ($image->getSize() < 1 || $image->getSize() > 5 * 1024 * 1024) {
+            throw new DomainException('L’image doit peser au maximum 5 Mo.');
+        }
+
+        $temporaryPath = $image->getTempName();
+        if (!is_file($temporaryPath) || !is_readable($temporaryPath)) {
+            throw new DomainException('Le fichier image envoyé est invalide.');
+        }
+
+        $imageInfo = @getimagesize($temporaryPath);
+        if (!is_array($imageInfo)) {
+            throw new DomainException('Le fichier envoyé ne contient pas une image valide.');
+        }
+
+        $extensions = [
+            'image/avif' => 'avif',
+            'image/gif' => 'gif',
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+        ];
+        $mimeType = $imageInfo['mime'];
+        if (!isset($extensions[$mimeType])) {
+            throw new DomainException('Format d’image non pris en charge.');
+        }
+
+        if (
+            $imageInfo[0] < 1
+            || $imageInfo[1] < 1
+            || $imageInfo[0] > 8000
+            || $imageInfo[1] > 8000
+            || $imageInfo[0] * $imageInfo[1] > 40000000
+        ) {
+            throw new DomainException('Le fichier envoyé ne contient pas une image valide.');
+        }
+
+        $relativeDirectory = 'public/assets/images/products';
+        $absoluteDirectory = dirname(__DIR__, 2) . '/' . $relativeDirectory;
+        if (!is_dir($absoluteDirectory) && !mkdir($absoluteDirectory, 0755, true) && !is_dir($absoluteDirectory)) {
+            throw new \RuntimeException('Impossible de créer le dossier des images.');
+        }
+        if (!is_writable($absoluteDirectory)) {
+            throw new \RuntimeException('Le dossier des images n’est pas accessible en écriture.');
+        }
+
+        $filename = bin2hex(random_bytes(16)) . '.' . $extensions[$mimeType];
+        if (!move_uploaded_file($temporaryPath, $absoluteDirectory . '/' . $filename)) {
+            throw new \RuntimeException('Impossible de déplacer le fichier téléversé.');
+        }
+
+        return 'assets/images/products/' . $filename;
     }
 }
