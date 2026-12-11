@@ -38,6 +38,7 @@ $breadcrumbs = is_array($breadcrumbs ?? null) ? $breadcrumbs : [];
                 <?php endif; ?>
                 <?php if (($authUser['role'] ?? null) === 'admin'): ?>
                     <a class="nav-link" href="<?= $escape($baseUrl . 'admin') ?>"<?= $currentPage === 'admin' ? ' aria-current="page"' : '' ?>>Admin</a>
+                    <a class="nav-link" href="<?= $escape($baseUrl . 'admin/journal') ?>"<?= $currentPage === 'journal' ? ' aria-current="page"' : '' ?>>Journal</a>
                 <?php endif; ?>
             </nav>
             <div class="account">

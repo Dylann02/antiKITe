@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Model;
 
+use Throwable;
 use PDO;
 use PDOException;
 use RuntimeException;
@@ -145,7 +146,11 @@ class UserModel
     public function findAll(): array
     {
         $stmt = $this->db->query(
-            'SELECT id, nom, prenom, email, telephone, role_id, created_at FROM users ORDER BY id'
+            'SELECT users.id, users.nom, users.prenom, users.email, users.telephone,
+                users.role_id, role.libelle AS role, users.created_at
+             FROM users
+             INNER JOIN role ON role.id = users.role_id
+             ORDER BY users.id'
         );
         if ($stmt === false) {
             throw new RuntimeException('Impossible de charger les utilisateurs.');
@@ -163,5 +168,69 @@ class UserModel
         );
         $stmt->execute(['id' => $id]);
         return $stmt->fetch(PDO::FETCH_ASSOC);
+    }
+
+    public function findRoleById(int $userId): ?string
+    {
+        $stmt = $this->db->prepare(
+            'SELECT role.libelle
+             FROM users INNER JOIN role ON role.id = users.role_id
+             WHERE users.id = :id'
+        );
+        $stmt->execute(['id' => $userId]);
+        $role = $stmt->fetchColumn();
+
+        return $role === false ? null : (string) $role;
+    }
+
+    public function changeRole(int $targetUserId, int $newRoleId, int $actorUserId): bool
+    {
+        $this->db->beginTransaction();
+        try {
+            $currentRoleQuery = $this->db->prepare(
+                'SELECT users.role_id, role.libelle
+                 FROM users INNER JOIN role ON role.id = users.role_id
+                 WHERE users.id = :id'
+            );
+            $currentRoleQuery->execute(['id' => $targetUserId]);
+            $currentRole = $currentRoleQuery->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($currentRole)) {
+                $this->db->commit();
+                return false;
+            }
+
+            $newRoleQuery = $this->db->prepare('SELECT libelle FROM role WHERE id = :id');
+            $newRoleQuery->execute(['id' => $newRoleId]);
+            $newRole = $newRoleQuery->fetchColumn();
+            if ($newRole === false) {
+                throw new RuntimeException('Le rôle demandé est introuvable.');
+            }
+
+            if ((int) $currentRole['role_id'] === $newRoleId) {
+                $this->db->commit();
+                return false;
+            }
+
+            $update = $this->db->prepare('UPDATE users SET role_id = :role_id WHERE id = :id');
+            $update->execute(['role_id' => $newRoleId, 'id' => $targetUserId]);
+            if ($update->rowCount() !== 1) {
+                $this->db->commit();
+                return false;
+            }
+
+            (new AuditLogModel($this->db))->recordRoleChange(
+                $actorUserId,
+                $targetUserId,
+                (string) $currentRole['libelle'],
+                (string) $newRole
+            );
+            $this->db->commit();
+            return true;
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
     }
 }

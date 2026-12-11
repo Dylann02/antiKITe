@@ -102,6 +102,20 @@ abstract class DatabaseTestCase extends TestCase
                 FOREIGN KEY (commande_id) REFERENCES commande(id),
                 FOREIGN KEY (produit_id) REFERENCES produit(id)
             );
+            CREATE TABLE audit_log (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                action TEXT NOT NULL,
+                actor_user_id INTEGER,
+                target_user_id INTEGER,
+                product_id INTEGER,
+                product_name TEXT,
+                old_role TEXT,
+                new_role TEXT,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL,
+                FOREIGN KEY (target_user_id) REFERENCES users(id) ON DELETE SET NULL,
+                FOREIGN KEY (product_id) REFERENCES produit(id) ON DELETE SET NULL
+            );
             CREATE TABLE posts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 title TEXT NOT NULL,

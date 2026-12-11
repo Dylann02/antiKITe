@@ -84,6 +84,40 @@ class AuthControllerTest extends TestCase
         $controller->login();
     }
 
+    public function testFailedLoginIsAuditedWithoutPersistingCredentials(): void
+    {
+        $request = new \stdClass();
+        $request->data = new Collection([
+            'email' => 'admin@example.test',
+            'password' => 'not-the-password',
+            'csrf_token' => 'valid-token',
+        ]);
+        $app = $this->createApp($request);
+        $app->expects($this->once())
+            ->method('render')
+            ->with('auth/login', $this->callback(static function (array $data): bool {
+                return $data['error'] === 'Identifiant ou mot de passe incorrect.';
+            }));
+        $session = $this->createMock(Session::class);
+        $session->method('get')->willReturnCallback(static function (string $key) {
+            return $key === 'csrf_token' ? 'valid-token' : null;
+        });
+        $db = $this->createDatabase();
+
+        (new AuthController($app, $session, $db, $this->createConfig()))->login();
+
+        $entryStatement = $db->query('SELECT action, target_user_id FROM audit_log');
+        $this->assertInstanceOf(PDOStatement::class, $entryStatement);
+        $entry = $entryStatement->fetch(PDO::FETCH_ASSOC);
+        $this->assertSame(['action' => 'login_failed', 'target_user_id' => 1], $entry);
+        $storedStatement = $db->query('SELECT * FROM audit_log');
+        $this->assertInstanceOf(PDOStatement::class, $storedStatement);
+        $storedValues = $storedStatement->fetch(PDO::FETCH_ASSOC);
+        $this->assertIsArray($storedValues);
+        $this->assertStringNotContainsString('not-the-password', json_encode($storedValues) ?: '');
+        $this->assertStringNotContainsString('admin@example.test', json_encode($storedValues) ?: '');
+    }
+
     public function testRegistrationCreatesUserRoleSessionAndRedirectsToBasket(): void
     {
         $request = new \stdClass();
@@ -280,6 +314,19 @@ class AuthControllerTest extends TestCase
                 email TEXT NOT NULL,
                 password_hash TEXT NOT NULL,
                 role_id INTEGER NOT NULL
+            )'
+        );
+        $db->exec(
+            'CREATE TABLE audit_log (
+                id INTEGER PRIMARY KEY,
+                action TEXT NOT NULL,
+                actor_user_id INTEGER,
+                target_user_id INTEGER,
+                product_id INTEGER,
+                product_name TEXT,
+                old_role TEXT,
+                new_role TEXT,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
             )'
         );
         $db->runQuery('INSERT INTO role (id, libelle) VALUES (?, ?)', [1, $role]);

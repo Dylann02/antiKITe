@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
+use App\Model\AuditLogModel;
 use App\Model\UserModel;
 use App\Utils\Config;
 use flight\database\SimplePdo;
@@ -115,6 +116,7 @@ class AuthController
 
         $user = (new UserModel($this->db))->authenticate($email, $password);
         if ($user === null) {
+            (new AuditLogModel($this->db))->recordFailedLogin($email);
             $this->renderLogin('Identifiant ou mot de passe incorrect.', $email);
             return;
         }

@@ -6,6 +6,7 @@ namespace Tests\Unit;
 
 use App\Model\AdminDashboardModel;
 use App\Model\AdresseModel;
+use App\Model\AuditLogModel;
 use App\Model\CommandeModel;
 use App\Model\PanierModel;
 use App\Model\ProduitModel;
@@ -202,11 +203,18 @@ class ModelsTest extends DatabaseTestCase
         $db->exec('INSERT INTO panier (id, user_id) VALUES (1, 1)');
         $db->exec('INSERT INTO detail_panier (panier_id, produit_id, quantite) VALUES (1, 1, 1)');
 
-        $result = (new ProduitModel($db))->deleteForManager(1);
+        $result = (new ProduitModel($db))->deleteForManager(1, 2);
 
         $this->assertSame('deleted', $result);
         $this->assertSame(0, (int) $this->statement($db, 'SELECT COUNT(*) FROM produit WHERE id = 1')->fetchColumn());
         $this->assertSame(0, (int) $this->statement($db, 'SELECT COUNT(*) FROM detail_panier WHERE produit_id = 1')->fetchColumn());
+        $audit = $this->statement($db, 'SELECT action, actor_user_id, product_id, product_name FROM audit_log')->fetch(PDO::FETCH_ASSOC);
+        $this->assertSame([
+            'action' => AuditLogModel::ACTION_PRODUCT_DELETED,
+            'actor_user_id' => 2,
+            'product_id' => null,
+            'product_name' => 'Pendule',
+        ], $audit);
     }
 
     public function testProductModelArchivesProductReferencedByOrderHistory(): void
@@ -219,11 +227,15 @@ class ModelsTest extends DatabaseTestCase
         $db->exec("INSERT INTO commande (id, user_id, adresse_id, total, statut) VALUES (1, 1, 1, 135, 'Expédiée')");
         $db->exec('INSERT INTO detail_commande (commande_id, produit_id, quantite, prix_unitaire) VALUES (1, 1, 1, 50)');
 
-        $result = (new ProduitModel($db))->deleteForManager(1);
+        $result = (new ProduitModel($db))->deleteForManager(1, 2);
 
         $this->assertSame('archived', $result);
         $this->assertSame(0, (int) $this->statement($db, 'SELECT actif FROM produit WHERE id = 1')->fetchColumn());
         $this->assertSame(1, (int) $this->statement($db, 'SELECT COUNT(*) FROM detail_commande WHERE produit_id = 1')->fetchColumn());
+        $this->assertSame(
+            AuditLogModel::ACTION_PRODUCT_ARCHIVED,
+            $this->statement($db, 'SELECT action FROM audit_log')->fetchColumn()
+        );
     }
 
     public function testPanierModelEnforcesStockAndReturnsUserSummary(): void
@@ -320,6 +332,123 @@ class ModelsTest extends DatabaseTestCase
         $this->assertSame(1, $overview['metrics']['activeProductCount']);
         $this->assertSame('Horlogerie', $overview['categorySales'][0]['name']);
         $this->assertSame(100, $overview['categorySales'][0]['percentage']);
+    }
+
+    public function testFailedLoginAuditStoresOnlyAnOptionalAccountReference(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'utilisateur', 'known@example.test');
+        $audit = new AuditLogModel($db);
+
+        $audit->recordFailedLogin('KNOWN@example.test');
+        $audit->recordFailedLogin('unknown@example.test');
+
+        $entries = $this->statement(
+            $db,
+            'SELECT action, actor_user_id, target_user_id, product_id, product_name, old_role, new_role
+             FROM audit_log ORDER BY id'
+        )->fetchAll(PDO::FETCH_ASSOC);
+        $this->assertSame([
+            [
+                'action' => AuditLogModel::ACTION_FAILED_LOGIN,
+                'actor_user_id' => null,
+                'target_user_id' => 1,
+                'product_id' => null,
+                'product_name' => null,
+                'old_role' => null,
+                'new_role' => null,
+            ],
+            [
+                'action' => AuditLogModel::ACTION_FAILED_LOGIN,
+                'actor_user_id' => null,
+                'target_user_id' => null,
+                'product_id' => null,
+                'product_name' => null,
+                'old_role' => null,
+                'new_role' => null,
+            ],
+        ], $entries);
+        $this->assertStringNotContainsString('known@example.test', json_encode($entries) ?: '');
+    }
+
+    public function testChangingUserRoleIsAtomicAndAuditedOnlyWhenRoleChanges(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'admin');
+        $this->seedUser($db, 2, 'utilisateur');
+        $this->seedUser($db, 3, 'gestionnaire');
+        $roleId = $db->prepare('SELECT id FROM role WHERE libelle = :role');
+        $roleId->execute(['role' => 'gestionnaire']);
+        $managerRoleId = (int) $roleId->fetchColumn();
+        $users = new UserModel($db);
+
+        $this->assertTrue($users->changeRole(2, $managerRoleId, 1));
+        $this->assertFalse($users->changeRole(2, $managerRoleId, 1));
+        $this->assertSame(
+            'gestionnaire',
+            $this->statement(
+                $db,
+                'SELECT role.libelle FROM users JOIN role ON role.id = users.role_id WHERE users.id = 2'
+            )->fetchColumn()
+        );
+        $this->assertSame([
+            'action' => AuditLogModel::ACTION_ROLE_CHANGED,
+            'actor_user_id' => 1,
+            'target_user_id' => 2,
+            'old_role' => 'utilisateur',
+            'new_role' => 'gestionnaire',
+        ], $this->statement(
+            $db,
+            'SELECT action, actor_user_id, target_user_id, old_role, new_role FROM audit_log'
+        )->fetch(PDO::FETCH_ASSOC));
+        $this->assertSame(1, (int) $this->statement($db, 'SELECT COUNT(*) FROM audit_log')->fetchColumn());
+    }
+
+    public function testAuditLogFiltersAndPaginatesEntries(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'admin');
+        $this->seedUser($db, 2, 'utilisateur');
+        $audit = new AuditLogModel($db);
+        for ($i = 0; $i < 21; $i++) {
+            $audit->recordRoleChange(1, 2, 'utilisateur', 'gestionnaire');
+        }
+        $audit->recordFailedLogin('missing@example.test');
+
+        $page = $audit->findPage(
+            AuditLogModel::ACTION_ROLE_CHANGED,
+            2,
+            date('Y-m-d'),
+            date('Y-m-d'),
+            2,
+            20
+        );
+
+        $this->assertSame(21, $page['total']);
+        $this->assertSame(2, $page['page']);
+        $this->assertSame(2, $page['pageCount']);
+        $this->assertCount(1, $page['entries']);
+        $this->assertSame('Compte Admin', $page['entries'][0]['actor_name']);
+        $this->assertSame('Compte Utilisateur', $page['entries'][0]['target_name']);
+    }
+
+    public function testAdminHardDeleteIsAuditedInTheSameOperation(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'admin');
+        $this->seedProduct($db, 1, 'Vase ancien', 80.0, 1);
+
+        $this->assertTrue((new ProduitModel($db))->hardDelete(1, 1));
+        $entry = $this->statement(
+            $db,
+            'SELECT action, actor_user_id, product_id, product_name FROM audit_log'
+        )->fetch(PDO::FETCH_ASSOC);
+        $this->assertSame([
+            'action' => AuditLogModel::ACTION_PRODUCT_DELETED,
+            'actor_user_id' => 1,
+            'product_id' => null,
+            'product_name' => 'Vase ancien',
+        ], $entry);
     }
 
 }

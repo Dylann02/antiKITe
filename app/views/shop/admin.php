@@ -1,16 +1,22 @@
 <?php
 /** @var string $baseUrl */
 /** @var string $csrfToken */
+/** @var mixed $authUser */
 /** @var array{revenue:float,orderCount:int,pendingCount:int,validatedCount:int,shippedCount:int,activeProductCount:int,categoryCount:int,uniquePieceCount:int} $metrics */
 /** @var list<array{reference:string,customer:string,manager:string,city:string,date:string,status:string,total:float}> $recentOrders */
 /** @var list<array{name:string,revenue:float,percentage:int}> $categorySales */
 /** @var list<array{id:int,name:string,deletedAt:?string,hasOrders:bool}> $products */
+/** @var list<array<string,mixed>> $users */
+/** @var list<array<string,mixed>> $roles */
 /** @var string $updatedAt */
 $pageTitle = 'Tableau de bord';
 $metrics = is_array($metrics ?? null) ? $metrics : [];
 $recentOrders = is_array($recentOrders ?? null) ? $recentOrders : [];
 $categorySales = is_array($categorySales ?? null) ? $categorySales : [];
 $products = is_array($products ?? null) ? $products : [];
+$users = is_array($users ?? null) ? $users : [];
+$roles = is_array($roles ?? null) ? $roles : [];
+$currentUserId = is_array($authUser ?? null) ? (int) ($authUser['id'] ?? 0) : 0;
 $updatedAt = is_string($updatedAt ?? null) ? $updatedAt : date('d/m/Y H:i');
 $escape = static function ($value): string {
     return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -25,7 +31,10 @@ require __DIR__ . '/../partials/header.php';
         <p class="eyebrow">Supervision générale · données en direct</p>
         <h1>Tableau de bord administrateur</h1>
     </div>
-    <span class="eyebrow">Données chargées le <?= $escape($updatedAt) ?></span>
+    <div>
+        <a class="button button-secondary" href="<?= $escape($baseUrl) ?>admin/journal">Journal des actions</a>
+        <span class="eyebrow">Données chargées le <?= $escape($updatedAt) ?></span>
+    </div>
 </section>
 
 <?php if (is_string($successMessage ?? null) && $successMessage !== ''): ?>
@@ -34,6 +43,53 @@ require __DIR__ . '/../partials/header.php';
 <?php if (is_string($errorMessage ?? null) && $errorMessage !== ''): ?>
     <p class="manager-feedback manager-feedback-error" role="alert"><?= $escape($errorMessage) ?></p>
 <?php endif; ?>
+
+<section class="panel">
+    <div class="panel-heading">
+        <div>
+            <h2>Gestion des rôles</h2>
+            <p class="subheading">Les changements sont ajoutés au journal des actions sensibles.</p>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead><tr><th>Utilisateur</th><th>Rôle actuel</th><th>Nouveau rôle</th></tr></thead>
+            <tbody>
+                <?php if ($users === []): ?>
+                    <tr><td colspan="3" class="subheading">Aucun utilisateur enregistré.</td></tr>
+                <?php else: ?>
+                    <?php foreach ($users as $user): ?>
+                        <?php if (!is_array($user)) { continue; } ?>
+                        <tr>
+                            <td><?= $escape(trim((string) ($user['prenom'] ?? '') . ' ' . (string) ($user['nom'] ?? ''))) ?></td>
+                            <td><?= $escape($user['role'] ?? '') ?></td>
+                            <td>
+                                <?php if ((int) ($user['id'] ?? 0) === $currentUserId): ?>
+                                    <span class="subheading">Votre propre rôle ne peut pas être modifié ici.</span>
+                                <?php else: ?>
+                                    <form class="role-form" action="<?= $escape($baseUrl) ?>admin/utilisateurs/role" method="post">
+                                        <input type="hidden" name="csrf_token" value="<?= $escape($csrfToken) ?>">
+                                        <input type="hidden" name="user_id" value="<?= $escape($user['id'] ?? '') ?>">
+                                        <label class="visually-hidden" for="role-<?= $escape($user['id'] ?? '') ?>">Rôle de <?= $escape(trim((string) ($user['prenom'] ?? '') . ' ' . (string) ($user['nom'] ?? ''))) ?></label>
+                                        <select id="role-<?= $escape($user['id'] ?? '') ?>" name="role_id">
+                                            <?php foreach ($roles as $role): ?>
+                                                <?php if (!is_array($role)) { continue; } ?>
+                                                <option value="<?= $escape($role['id'] ?? '') ?>"<?= (int) ($role['id'] ?? 0) === (int) ($user['role_id'] ?? 0) ? ' selected' : '' ?>>
+                                                    <?= $escape($role['libelle'] ?? '') ?>
+                                                </option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                        <button class="button button-secondary" type="submit">Enregistrer</button>
+                                    </form>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            </tbody>
+        </table>
+    </div>
+</section>
 
 <section class="metric-grid" aria-label="Indicateurs généraux">
     <article class="metric-card">

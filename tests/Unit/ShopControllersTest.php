@@ -9,6 +9,7 @@ use App\Controller\CatalogueController;
 use App\Controller\GestionnaireController;
 use App\Controller\PanierController;
 use App\Controller\ProfileController;
+use App\Model\AuditLogModel;
 use App\Utils\Config;
 use Dice\Dice;
 use flight\Engine;
@@ -445,6 +446,51 @@ class ShopControllersTest extends DatabaseTestCase
         $this->assertSame(0, (int) $this->statement($db, 'SELECT COUNT(*) FROM produit')->fetchColumn());
     }
 
+    public function testAdminControllerChangesAnotherUsersRoleAfterCsrfValidation(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'admin');
+        $this->seedUser($db, 2, 'utilisateur');
+        $this->seedUser($db, 3, 'gestionnaire');
+        $role = $this->statement($db, "SELECT id FROM role WHERE libelle = 'gestionnaire'")->fetchColumn();
+        $request = new \stdClass();
+        $request->data = new Collection([
+            'csrf_token' => 'valid-token',
+            'user_id' => '2',
+            'role_id' => (string) $role,
+        ]);
+        $app = $this->createApp($request);
+        $app->expects($this->once())->method('redirect')->with('/admin');
+        $session = $this->getMockBuilder(Session::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['get', 'set', 'delete'])
+            ->getMock();
+        $session->method('get')->willReturnCallback(static function (string $key) {
+            return $key === 'auth_user'
+                ? ['id' => 1, 'name' => 'Admin test', 'role' => 'admin']
+                : ($key === 'csrf_token' ? 'valid-token' : null);
+        });
+        $session->expects($this->once())
+            ->method('set')
+            ->with('admin_flash', 'Le rôle de l’utilisateur a été modifié.');
+
+        (new AdminController(
+            $app,
+            new Config(['app' => ['base_url' => '/']]),
+            $session,
+            $db
+        ))->changeUserRole();
+
+        $this->assertSame('gestionnaire', $this->statement(
+            $db,
+            'SELECT role.libelle FROM users JOIN role ON role.id = users.role_id WHERE users.id = 2'
+        )->fetchColumn());
+        $this->assertSame(AuditLogModel::ACTION_ROLE_CHANGED, $this->statement(
+            $db,
+            'SELECT action FROM audit_log'
+        )->fetchColumn());
+    }
+
     /**
      * @return Engine&MockObject
      */
@@ -461,7 +507,7 @@ class ShopControllersTest extends DatabaseTestCase
     /**
      * @return Session&MockObject
      */
-    private function createSession(): Session
+    private function createSession(string $role = 'utilisateur'): Session
     {
         $session = $this->getMockBuilder(Session::class)
             ->disableOriginalConstructor()

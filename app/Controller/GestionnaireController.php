@@ -212,7 +212,8 @@ class GestionnaireController extends BaseController
 
     public function deleteProduct(): void
     {
-        if ($this->requireUserId() === null || !$this->requireValidCsrfToken()) {
+        $managerId = $this->requireUserId();
+        if ($managerId === null || !$this->requireValidCsrfToken()) {
             return;
         }
 
@@ -226,7 +227,7 @@ class GestionnaireController extends BaseController
             return;
         }
 
-        $result = (new ProduitModel($this->db))->deleteForManager((int) $productId);
+        $result = (new ProduitModel($this->db))->deleteForManager((int) $productId, $managerId);
         if ($result === false) {
             $this->app->halt(404, 'Produit introuvable.');
             return;

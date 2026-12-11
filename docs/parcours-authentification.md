@@ -16,7 +16,8 @@ flowchart TD
     H -- Non --> I["HTTP 400 : requête refusée"]
     H -- Oui --> J["UserModel::authenticate()"]
     J --> K{"Email et mot de passe valides ?"}
-    K -- Non --> L["Réafficher le login avec un message d'erreur"]
+    K -- Non --> L["AuditLogModel enregistre l'action sans identifiant saisi"]
+    L --> L2["Réafficher le login avec un message d'erreur"]
     K -- Oui --> M["Renouveler la session et enregistrer auth_user"]
     M --> N{"Rôle"}
     N -- visiteur --> O["/catalogue"]
@@ -59,7 +60,7 @@ Pour préparer une base neuve ou appliquer les migrations en attente :
 php runway migrate
 ```
 
-La migration SQLite [`20261207233000_create_users_and_roles.sql`](../migrations/20261207233000_create_users_and_roles.sql) crée les tables de départ `roles` et `users`, puis insère les comptes de démonstration. [`20261208110500_complete_shop_schema.sql`](../migrations/20261208110500_complete_shop_schema.sql) renomme `roles` en `role`, renomme le libellé du rôle en `libelle` et crée les tables de la boutique. [`20261208113717_add_product_image_url.sql`](../migrations/20261208113717_add_product_image_url.sql) ajoute l'URL d'image des produits. Des migrations `.mysql.sql` correspondantes sont utilisées avec MySQL.
+La migration SQLite [`20261207233000_create_users_and_roles.sql`](../migrations/20261207233000_create_users_and_roles.sql) crée les tables de départ `roles` et `users`, puis insère les comptes de démonstration. [`20261208110500_complete_shop_schema.sql`](../migrations/20261208110500_complete_shop_schema.sql) renomme `roles` en `role`, renomme le libellé du rôle en `libelle` et crée les tables de la boutique. [`20261208113717_add_product_image_url.sql`](../migrations/20261208113717_add_product_image_url.sql) ajoute l'URL d'image des produits. [`20261211150000_create_audit_log.sql`](../migrations/20261211150000_create_audit_log.sql) crée le journal des actions sensibles. Des migrations `.mysql.sql` correspondantes sont utilisées avec MySQL.
 
 Le chemin SQLite défini par `DB_SQLITE_PATH` peut être absolu ou relatif à la racine du projet. Les migrations et le serveur doivent utiliser la même configuration et donc la même base.
 
@@ -100,7 +101,7 @@ La méthode `AuthController::login()` exécute les étapes suivantes :
 2. Compare le jeton envoyé avec celui de la session au moyen de `hash_equals`.
    - S'il est absent ou invalide, la requête s'arrête avec HTTP 400.
 3. Appelle [`User::authenticate()`](../app/Model/User.php).
-4. En cas d'identifiants incorrects, réaffiche le formulaire avec le message « Identifiant ou mot de passe incorrect. » et conserve l'email saisi.
+4. En cas d'identifiants incorrects, enregistre une action `login_failed` sans conserver l'adresse saisie, puis réaffiche le formulaire avec le message « Identifiant ou mot de passe incorrect. ».
 5. En cas de succès :
    - renouvelle l'identifiant de session (`regenerate(true)`) ;
    - stocke dans `auth_user` l'identifiant, le nom, l'email et le rôle ;
@@ -142,6 +143,9 @@ Toutes les pages protégées sont contrôlées côté serveur. Les liens cachés
 | `POST /gestionnaire/produits` | `ManagerAccessMiddleware` | `gestionnaire` |
 | `POST /gestionnaire/commandes/valider` | `ManagerAccessMiddleware` | `gestionnaire` |
 | `GET /admin` | `AdminAccessMiddleware` | `admin` |
+| `GET /admin/journal` | `AdminAccessMiddleware` | `admin` |
+| `POST /admin/utilisateurs/role` | `AdminAccessMiddleware` + CSRF | `admin` |
+| `POST /admin/produits/supprimer-definitivement` | `AdminAccessMiddleware` + CSRF | `admin` |
 
 Les trois middlewares spécialisés héritent de [`AuthMiddleware`](../app/Middleware/AuthMiddleware.php) et remplacent sa liste de rôles autorisés :
 
@@ -153,10 +157,10 @@ Pour chaque route protégée, le middleware :
 
 1. lit `auth_user` dans la session ;
 2. redirige vers `/login` si `auth_user` est absent ou n'est pas un tableau ;
-3. vérifie que le rôle est une chaîne et qu'il est autorisé pour la route ;
-4. renvoie HTTP 403 si le rôle est absent, inconnu ou interdit pour cette route ; sinon, laisse le contrôleur continuer.
+3. relit le rôle courant en base à partir de l'identifiant de l'utilisateur et synchronise la session ; un compte supprimé ou invalide est déconnecté ;
+4. renvoie HTTP 403 si le rôle courant est inconnu ou interdit pour cette route ; sinon, laisse le contrôleur continuer.
 
-Le catalogue accepte les quatre rôles connus, mais il n'est pas accessible sans connexion.
+Le catalogue accepte les quatre rôles connus, mais il n'est pas accessible sans connexion. Cette vérification en base fait également appliquer immédiatement une rétrogradation de rôle aux sessions déjà ouvertes.
 
 ## 5. Rendu des pages
 
@@ -168,6 +172,7 @@ Après l'autorisation, un contrôleur spécialisé choisit la vue à rendre et l
 | `/panier` | `PanierController` → `app/views/shop/panier.php` |
 | `/gestionnaire` | `GestionnaireController` → `app/views/shop/manager.php` |
 | `/admin` | `AdminController` → `app/views/shop/admin.php` |
+| `/admin/journal` | `AdminController` → `app/views/shop/admin-journal.php` |
 
 La navigation de [`app/views/partials/header.php`](../app/views/partials/header.php) affiche le catalogue à tous les utilisateurs connectés et masque les liens spécifiques selon le rôle. Cette logique améliore l'interface, mais les middlewares restent l'autorité pour l'accès réel.
 
@@ -179,6 +184,7 @@ Les modèles sont des classes PDO simples qui reçoivent la connexion partagée 
 |---|---|
 | [`RoleModel`](../app/Model/RoleModel.php) | `role` |
 | [`UserModel`](../app/Model/UserModel.php) | `users` |
+| [`AuditLogModel`](../app/Model/AuditLogModel.php) | `audit_log` |
 | [`AdresseModel`](../app/Model/AdresseModel.php) | `adresse` |
 | [`CategorieModel`](../app/Model/CategorieModel.php) | `categorie` |
 | [`ProduitModel`](../app/Model/ProduitModel.php) | `produit` |
@@ -197,6 +203,13 @@ Les modèles sont des classes PDO simples qui reçoivent la connexion partagée 
 - Les deux POST sont dans le groupe protégé par `ManagerAccessMiddleware` et exigent un jeton CSRF. Après une opération réussie, ils redirigent vers le tableau de bord et affichent un message temporaire en session ; une erreur de saisie réaffiche le formulaire avec les valeurs fournies.
 
 Le catalogue et le panier utilisent les modèles `ProduitModel` et `PanierModel`. Les opérations d'ajout, de changement de quantité et de retrait du panier restent protégées par le middleware utilisateur et le jeton CSRF. Le tableau de bord admin charge ses indicateurs depuis `AdminDashboardModel`.
+
+L’administrateur peut modifier le rôle d’un autre utilisateur depuis `/admin`.
+La mise à jour et l’entrée `role_changed` sont enregistrées dans la même
+transaction. Les suppressions/archivages de produits sont journalisés avec
+l’initiateur et le nom du produit. Le journal `/admin/journal` est paginé et
+filtrable par action, utilisateur et date ; les actions réussies ne contiennent
+aucun mot de passe, jeton ou adresse e-mail de connexion.
 
 ## 6. Déconnexion
 
@@ -241,6 +254,7 @@ La session existe, mais son rôle n'est pas autorisé pour la route demandée. U
 - Panier : [`app/Controller/PanierController.php`](../app/Controller/PanierController.php)
 - Espace gestionnaire : [`app/Controller/GestionnaireController.php`](../app/Controller/GestionnaireController.php)
 - Tableau de bord administrateur : [`app/Controller/AdminController.php`](../app/Controller/AdminController.php)
+- Journal des actions : [`app/Model/AuditLogModel.php`](../app/Model/AuditLogModel.php), [`app/views/shop/admin-journal.php`](../app/views/shop/admin-journal.php)
 - Contrôle d'accès général : [`app/Middleware/AuthMiddleware.php`](../app/Middleware/AuthMiddleware.php)
 - Contrôles de rôle : [`app/Middleware/PanierAccessMiddleware.php`](../app/Middleware/PanierAccessMiddleware.php), [`app/Middleware/ManagerAccessMiddleware.php`](../app/Middleware/ManagerAccessMiddleware.php), [`app/Middleware/AdminAccessMiddleware.php`](../app/Middleware/AdminAccessMiddleware.php)
 - Comptes et tables de démonstration : [`migrations/20261207233000_create_users_and_roles.sql`](../migrations/20261207233000_create_users_and_roles.sql)

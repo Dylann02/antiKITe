@@ -63,6 +63,8 @@ $router->group('', function (Router $router) use ($config) {
 
         $router->group('/admin', function (Router $router) {
             $router->get('', [AdminController::class, 'index']);
+            $router->get('/journal', [AdminController::class, 'journal']);
+            $router->post('/utilisateurs/role', [AdminController::class, 'changeUserRole']);
             $router->post('/produits/supprimer-definitivement', [AdminController::class, 'deleteProductPermanently']);
         }, [AdminAccessMiddleware::class]);
     }

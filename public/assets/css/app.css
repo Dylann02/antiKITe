@@ -103,6 +103,15 @@
         .subheading { color: var(--secondary); }
 
         .filter-form { display: flex; align-items: flex-end; gap: 12px; }
+        .role-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+        .role-form select { min-height: 36px; padding: 6px 9px; border: 1px solid var(--outline); background: #fff; }
+        .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+        .pagination { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 14px; }
+        .pagination span { font-size: 11px; }
+        .audit-filter { flex-wrap: wrap; }
+        .audit-table { white-space: normal; }
+        .audit-table td { min-width: 115px; }
+        .audit-table td:last-child { min-width: 180px; }
         .field { display: grid; gap: 5px; }
         .field label { font-size: 11px; font-weight: 600; }
         .field input, .field select, .field textarea {

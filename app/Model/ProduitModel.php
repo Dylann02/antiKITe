@@ -210,13 +210,14 @@ class ProduitModel
         }
     }
 
-    public function hardDelete(int $id): bool
+    public function hardDelete(int $id, int $adminId): bool
     {
         $this->db->beginTransaction();
         try {
-            $product = $this->db->prepare('SELECT id FROM produit WHERE id = :id');
+            $product = $this->db->prepare('SELECT id, nom FROM produit WHERE id = :id');
             $product->execute(['id' => $id]);
-            if ($product->fetchColumn() === false) {
+            $productRow = $product->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($productRow)) {
                 $this->db->commit();
                 return false;
             }
@@ -233,6 +234,12 @@ class ProduitModel
 
             $cartItems = $this->db->prepare('DELETE FROM detail_panier WHERE produit_id = :id');
             $cartItems->execute(['id' => $id]);
+            (new AuditLogModel($this->db))->recordProductDeletion(
+                $adminId,
+                $id,
+                (string) $productRow['nom'],
+                false
+            );
             $delete = $this->db->prepare('DELETE FROM produit WHERE id = :id');
             $delete->execute(['id' => $id]);
             $this->db->commit();
@@ -310,13 +317,14 @@ class ProduitModel
     /**
      * @return 'deleted'|'archived'|false
      */
-    public function deleteForManager(int $productId)
+    public function deleteForManager(int $productId, int $managerId)
     {
         $this->db->beginTransaction();
         try {
-            $exists = $this->db->prepare('SELECT id FROM produit WHERE id = :id AND actif = 1');
+            $exists = $this->db->prepare('SELECT id, nom FROM produit WHERE id = :id AND actif = 1');
             $exists->execute(['id' => $productId]);
-            if ($exists->fetchColumn() === false) {
+            $product = $exists->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($product)) {
                 $this->db->commit();
                 return false;
             }
@@ -331,10 +339,22 @@ class ProduitModel
             if ((int) $orderLines->fetchColumn() > 0) {
                 $archive = $this->db->prepare('UPDATE produit SET actif = 0 WHERE id = :id');
                 $archive->execute(['id' => $productId]);
+                (new AuditLogModel($this->db))->recordProductDeletion(
+                    $managerId,
+                    $productId,
+                    (string) $product['nom'],
+                    true
+                );
                 $this->db->commit();
                 return 'archived';
             }
 
+            (new AuditLogModel($this->db))->recordProductDeletion(
+                $managerId,
+                $productId,
+                (string) $product['nom'],
+                false
+            );
             $delete = $this->db->prepare('DELETE FROM produit WHERE id = :id');
             $delete->execute(['id' => $productId]);
             $this->db->commit();

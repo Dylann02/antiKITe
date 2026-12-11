@@ -51,8 +51,14 @@ production.
 - `/panier` : panier et commandes de l’utilisateur
 - `/gestionnaire` : gestion des produits et des commandes
 - `/admin` : tableau de bord administrateur
+- `/admin/journal` : journal paginé des actions sensibles, réservé à l’administrateur
 
 L’accès aux pages est déterminé par le rôle du compte connecté.
+
+Le journal conserve les connexions échouées, les suppressions ou archivages de
+produits et les changements de rôle. Il ne contient ni mot de passe, ni jeton,
+ni adresse e-mail tentée. Depuis `/admin`, un administrateur peut également
+attribuer un rôle à un autre compte ; cette opération est journalisée.
 
 ## Base de données
 
@@ -78,6 +84,10 @@ retirées. Les détails de commande sont conservés comme historique. La
 suppression définitive est réservée à l’espace administrateur et est bloquée
 tant qu’un détail de commande référence le produit. Les produits archivés
 restent visibles à l’administrateur pour cette opération.
+
+La table `audit_log` est créée par le schéma SQLite et par la migration
+Runway `20261211150000_create_audit_log`. Pour une base Runway existante,
+appliquez les migrations en attente avec `php runway migrate`.
 
 Pour une base existante gérée par Runway, appliquez la migration avec
 `php runway migrate`. Pour une base créée avec `database/schema.sql`, la colonne
