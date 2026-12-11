@@ -43,7 +43,34 @@ abstract class BaseController
             'csrfToken' => is_string($csrfToken) ? $csrfToken : '',
             'cspNonce' => (string) $this->app->get('csp_nonce'),
             'currentPage' => $currentPage,
+            'breadcrumbs' => $this->breadcrumbs($currentPage),
         ], $pageData));
+    }
+
+    /**
+     * @return list<array{label:string,url:?string}>
+     */
+    private function breadcrumbs(string $currentPage): array
+    {
+        $catalogueUrl = $this->config->baseUrl() . 'catalogue';
+        $labels = [
+            'catalogue' => 'Catalogue',
+            'panier' => 'Panier',
+            'gestionnaire' => 'Gestionnaire',
+            'admin' => 'Administration',
+        ];
+        if (!isset($labels[$currentPage])) {
+            return [];
+        }
+
+        if ($currentPage === 'catalogue') {
+            return [['label' => 'Accueil', 'url' => null]];
+        }
+
+        return [
+            ['label' => 'Accueil', 'url' => $catalogueUrl],
+            ['label' => $labels[$currentPage], 'url' => null],
+        ];
     }
 
     protected function requireUserId(): ?int

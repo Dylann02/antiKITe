@@ -131,6 +131,14 @@ class ShopControllersTest extends DatabaseTestCase
             ['shop/catalogue', 'shop/panier', 'shop/manager', 'shop/admin'],
             array_keys($rendered)
         );
+        $this->assertSame(
+            [['label' => 'Accueil', 'url' => null]],
+            $rendered['shop/catalogue']['breadcrumbs']
+        );
+        $this->assertSame([
+            ['label' => 'Accueil', 'url' => '/catalogue'],
+            ['label' => 'Administration', 'url' => null],
+        ], $rendered['shop/admin']['breadcrumbs']);
         $this->assertSame([], $rendered['shop/catalogue']['products']);
         $this->assertSame([
             'panierId' => null,
@@ -387,9 +395,9 @@ class ShopControllersTest extends DatabaseTestCase
             ->disableOriginalConstructor()
             ->onlyMethods(['get', 'set', 'delete'])
             ->getMock();
-        $session->method('get')->willReturnCallback(static function (string $key) {
+        $session->method('get')->willReturnCallback(static function (string $key) use ($role) {
             if ($key === 'auth_user') {
-                return ['id' => 1, 'name' => 'Compte test', 'role' => 'utilisateur'];
+                return ['id' => 1, 'name' => 'Compte test', 'role' => $role];
             }
             if ($key === 'csrf_token') {
                 return 'valid-token';

@@ -1,0 +1,1 @@
+ALTER TABLE produit ADD COLUMN deleted_at DATETIME;

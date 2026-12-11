@@ -319,6 +319,7 @@ class GestionnaireController extends BaseController
         $overview = (new CommandeModel($this->db))->managerOverview();
         $this->renderPage('shop/manager', 'gestionnaire', array_merge($overview, [
             'categories' => (new CategorieModel($this->db))->allForSelect(),
+            'products' => (new ProduitModel($this->db))->findAll(),
             'successMessage' => $successMessage,
             'errorMessage' => $errorMessage,
             'productForm' => $productForm,

@@ -263,6 +263,25 @@ class MigrateCommandTest extends TestCase
         );
     }
 
+    public function testProductSoftDeleteMigrationAddsNullableDeletedAtColumn(): void
+    {
+        $db = new SimplePdo('sqlite::memory:', null, null, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        ]);
+        $db->exec('CREATE TABLE produit (id INTEGER PRIMARY KEY, nom TEXT NOT NULL)');
+
+        $migrationPath = dirname(__DIR__, 2) . '/migrations/20261211132000_add_product_soft_delete.sql';
+        $sql = file_get_contents($migrationPath);
+        $this->assertNotFalse($sql);
+        foreach ($this->splitSql($sql) as $statement) {
+            $db->exec($statement);
+        }
+
+        $db->runQuery('INSERT INTO produit (id, nom) VALUES (?, ?)', [1, 'Pendule test']);
+        $this->assertNull($db->fetchField('SELECT deleted_at FROM produit WHERE id = ?', [1]));
+    }
+
 
     public function testSplitSqlPreservesUtf8Characters(): void
     {

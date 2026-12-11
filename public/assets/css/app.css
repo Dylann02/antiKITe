@@ -80,6 +80,13 @@
 
         main { width: min(1440px, calc(100% - 48px)); min-height: calc(100vh - 128px); margin: 0 auto; padding: 26px 0 42px; }
 
+        .breadcrumb { margin: 0 0 18px; color: var(--secondary); font-size: 12px; }
+        .breadcrumb ol { display: flex; flex-wrap: wrap; gap: 0; margin: 0; padding: 0; list-style: none; }
+        .breadcrumb li + li::before { padding: 0 10px; color: var(--muted); content: "/"; }
+        .breadcrumb a { text-decoration: underline; text-underline-offset: 2px; }
+        .breadcrumb a:hover { color: var(--accent); }
+        .breadcrumb [aria-current="page"] { color: var(--primary); font-weight: 600; }
+
         .page-heading {
             display: flex;
             align-items: flex-end;

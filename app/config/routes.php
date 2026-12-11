@@ -55,6 +55,7 @@ $router->group('', function (Router $router) use ($config) {
 
         $router->group('/admin', function (Router $router) {
             $router->get('', [AdminController::class, 'index']);
+            $router->post('/produits/supprimer-definitivement', [AdminController::class, 'deleteProductPermanently']);
         }, [AdminAccessMiddleware::class]);
     }
 }, [SecurityHeadersMiddleware::class]);
