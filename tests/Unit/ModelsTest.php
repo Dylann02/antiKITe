@@ -92,6 +92,28 @@ class ModelsTest extends DatabaseTestCase
         $this->assertTrue(password_verify('secret123', $registered['password_hash']));
     }
 
+    public function testUserModelReadsAndUpdatesProfileWithoutAllowingDuplicateEmail(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'utilisateur', 'premier@example.test');
+        $this->seedUser($db, 2, 'utilisateur', 'second@example.test');
+        $users = new UserModel($db);
+
+        $profile = $users->findProfileById(1);
+        $this->assertNotNull($profile);
+        $this->assertSame('premier@example.test', $profile['email']);
+        $this->assertTrue($users->updateProfile(1, 'Nina', 'Martin', 'nina@example.test', '0600000000'));
+        $this->assertFalse($users->updateProfile(1, 'Nina', 'Martin', 'second@example.test', null));
+        $this->assertNull($users->findProfileById(999));
+
+        $updated = $users->findProfileById(1);
+        $this->assertNotNull($updated);
+        $this->assertSame('Nina', $updated['prenom']);
+        $this->assertSame('Martin', $updated['nom']);
+        $this->assertSame('nina@example.test', $updated['email']);
+        $this->assertSame('0600000000', $updated['telephone']);
+    }
+
     public function testProductModelLoadsDetailsOnlyForActiveProducts(): void
     {
         $db = $this->createDatabase();

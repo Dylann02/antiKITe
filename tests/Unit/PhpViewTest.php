@@ -122,6 +122,47 @@ class PhpViewTest extends TestCase
         $this->assertStringContainsString('/login', $html);
     }
 
+    public function testProfileViewsRenderDetailsAndEditForm(): void
+    {
+        $view = new View(dirname(__DIR__, 2) . '/app/views');
+        $view->extension = '.php';
+        $view->restrictToPath = true;
+        $profile = [
+            'id' => 7,
+            'nom' => '<script>Martin</script>',
+            'prenom' => 'Nina',
+            'email' => 'nina@example.test',
+            'telephone' => null,
+            'created_at' => null,
+        ];
+        $sharedData = [
+            'baseUrl' => '/',
+            'authUser' => ['id' => 7, 'name' => 'Nina Martin', 'role' => 'utilisateur'],
+            'csrfToken' => 'profile-token',
+            'currentPage' => 'profil',
+            'profile' => $profile,
+        ];
+
+        $showHtml = $view->fetch('profile/show', $sharedData + ['successMessage' => null]);
+        $this->assertStringContainsString('Mon profil', $showHtml);
+        $this->assertStringContainsString('href="/profil"', $showHtml);
+        $this->assertStringContainsString('/profil/modifier', $showHtml);
+        $this->assertStringContainsString('&lt;script&gt;Martin&lt;/script&gt;', $showHtml);
+        $this->assertStringNotContainsString('<script>Martin</script>', $showHtml);
+
+        $sharedData['authUser']['role'] = 'admin';
+        $adminHtml = $view->fetch('profile/show', $sharedData + ['successMessage' => null]);
+        $this->assertStringNotContainsString('class="account-name" href="/profil"', $adminHtml);
+
+        $sharedData['authUser']['role'] = 'utilisateur';
+        $editHtml = $view->fetch('profile/edit', $sharedData + ['errorMessage' => null]);
+        $this->assertStringContainsString('action="/profil/modifier"', $editHtml);
+        $this->assertStringContainsString('name="csrf_token" value="profile-token"', $editHtml);
+        $this->assertStringContainsString('name="prenom"', $editHtml);
+        $this->assertStringContainsString('name="telephone"', $editHtml);
+        $this->assertStringContainsString('value="nina@example.test"', $editHtml);
+    }
+
     public function testAdminViewRendersDashboardMetricsAndRecentOrders(): void
     {
         $view = new View(dirname(__DIR__, 2) . '/app/views');

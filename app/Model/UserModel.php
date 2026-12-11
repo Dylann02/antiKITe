@@ -83,6 +83,63 @@ class UserModel
     }
 
     /**
+     * @return array{id:int,nom:string,prenom:string,email:string,telephone:?string,created_at:?string}|null
+     */
+    public function findProfileById(int $userId): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT id, nom, prenom, email, telephone, created_at FROM users WHERE id = :id LIMIT 1'
+        );
+        $stmt->execute(['id' => $userId]);
+        $profile = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($profile)) {
+            return null;
+        }
+
+        return [
+            'id' => (int) $profile['id'],
+            'nom' => (string) $profile['nom'],
+            'prenom' => (string) $profile['prenom'],
+            'email' => (string) $profile['email'],
+            'telephone' => $profile['telephone'] !== null ? (string) $profile['telephone'] : null,
+            'created_at' => $profile['created_at'] !== null ? (string) $profile['created_at'] : null,
+        ];
+    }
+
+    public function updateProfile(int $userId, string $firstName, string $lastName, string $email, ?string $phone): bool
+    {
+        $existingUser = $this->db->prepare(
+            'SELECT 1 FROM users WHERE LOWER(email) = :email AND id <> :id LIMIT 1'
+        );
+        $existingUser->execute(['email' => strtolower($email), 'id' => $userId]);
+        if ($existingUser->fetchColumn() !== false) {
+            return false;
+        }
+
+        $stmt = $this->db->prepare(
+            'UPDATE users SET prenom = :first_name, nom = :last_name,
+                email = :email, telephone = :telephone
+             WHERE id = :id'
+        );
+        try {
+            $stmt->execute([
+                'id' => $userId,
+                'first_name' => $firstName,
+                'last_name' => $lastName,
+                'email' => strtolower($email),
+                'telephone' => $phone,
+            ]);
+        } catch (PDOException $e) {
+            if ($e->getCode() === '23000' || (int) ($e->errorInfo[1] ?? 0) === 19) {
+                return false;
+            }
+            throw $e;
+        }
+
+        return true;
+    }
+
+    /**
      * @return list<array<string,mixed>>
      */
     public function findAll(): array
