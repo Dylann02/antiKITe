@@ -64,21 +64,44 @@ INSERT INTO categorie (libelle)
 SELECT 'Curiosités'
 WHERE NOT EXISTS (SELECT 1 FROM categorie WHERE libelle = 'Curiosités');
 
-INSERT INTO produit (nom, description, prix, stock, epoque, etat, categorie_id, actif, created_by)
-SELECT 'Pendule cartel Louis XV', 'Pendule ancienne de style Louis XV.', 1850.00, 1, 'XVIIIe',
-       'Bon état', categorie.id, 1, users.id
-FROM categorie
-INNER JOIN role ON role.libelle = 'admin'
-INNER JOIN users ON users.role_id = role.id
-WHERE categorie.libelle = 'Horlogerie'
-  AND NOT EXISTS (SELECT 1 FROM produit WHERE nom = 'Pendule cartel Louis XV');
+INSERT INTO produit
+    (nom, description, prix, stock, epoque, etat, categorie_id, actif, created_by)
+SELECT 'Pendule cartel Louis XV', 'Pendule ancienne en bois sculpté et doré.',
+       1850.00, 1, 'XVIIIe siècle', 'Bon état', c.id, 1, u.id
+FROM categorie c JOIN users u ON u.email = 'gestionnaire@example.test'
+WHERE c.libelle = 'Horlogerie';
 
-INSERT INTO produit (nom, description, prix, stock, epoque, etat, categorie_id, actif, created_by)
-SELECT 'Vase couvert Sèvres bleu cobalt', 'Vase décoratif en céramique.', 1290.00, 1, 'XIXe',
-       'Très bon état', categorie.id, 1, users.id
-FROM categorie
-INNER JOIN role ON role.libelle = 'admin'
-INNER JOIN users ON users.role_id = role.id
-WHERE categorie.libelle = 'Céramique'
-  AND NOT EXISTS (SELECT 1 FROM produit WHERE nom = 'Vase couvert Sèvres bleu cobalt');
+INSERT INTO produit
+    (nom, description, prix, stock, epoque, etat, categorie_id, actif, created_by)
+SELECT 'Fauteuil médaillon Louis XVI', 'Fauteuil en bois sculpté, tissu récemment restauré.',
+       1450.00, 2, 'XVIIIe siècle', 'Restauré', c.id, 1, u.id
+FROM categorie c JOIN users u ON u.email = 'gestionnaire@example.test'
+WHERE c.libelle = 'Mobilier';
 
+INSERT INTO produit
+    (nom, description, prix, stock, epoque, etat, categorie_id, actif, created_by)
+SELECT 'Vase couvert en porcelaine', 'Vase décoratif à motifs floraux peints à la main.',
+       720.00, 1, 'XIXe siècle', 'Très bon état', c.id, 1, u.id
+FROM categorie c JOIN users u ON u.email = 'gestionnaire@example.test'
+WHERE c.libelle = 'Céramique';
+
+INSERT INTO produit
+    (nom, description, prix, stock, epoque, etat, categorie_id, actif, created_by)
+SELECT 'Service à thé en argent', 'Ensemble comprenant théière, sucrier et pot à lait.',
+       890.00, 1, 'XIXe siècle', 'Bon état', c.id, 1, u.id
+FROM categorie c JOIN users u ON u.email = 'gestionnaire@example.test'
+WHERE c.libelle = 'Argenterie';
+
+INSERT INTO produit
+    (nom, description, prix, stock, epoque, etat, categorie_id, actif, created_by)
+SELECT 'Lampe Art déco en opaline', 'Lampe à poser avec abat-jour en opaline.',
+       540.00, 2, 'Années 1930', 'Très bon état', c.id, 1, u.id
+FROM categorie c JOIN users u ON u.email = 'gestionnaire@example.test'
+WHERE c.libelle = 'Luminaires';
+
+INSERT INTO produit
+    (nom, description, prix, stock, epoque, etat, categorie_id, actif, created_by)
+SELECT 'Globe terrestre sur pied', 'Globe ancien monté sur un pied en bois.',
+       1120.00, 1, 'XIXe siècle', 'Bon état', c.id, 1, u.id
+FROM categorie c JOIN users u ON u.email = 'gestionnaire@example.test'
+WHERE c.libelle = 'Curiosités';
