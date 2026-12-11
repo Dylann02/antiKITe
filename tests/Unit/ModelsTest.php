@@ -111,6 +111,29 @@ class ModelsTest extends DatabaseTestCase
         $this->assertNull((new ProduitModel($db))->findActiveById(999));
     }
 
+    public function testProductModelFiltersCatalogueByCategoryAndState(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'gestionnaire');
+        $this->seedProduct($db, 1, 'Pendule', 100.0, 2);
+        $db->exec("UPDATE produit SET etat = 'À restaurer' WHERE id = 1");
+        $db->exec("INSERT INTO categorie (id, libelle) VALUES (2, 'Mobilier')");
+        $db->exec(
+            "INSERT INTO produit (id, nom, prix, stock, etat, categorie_id, actif, created_by)
+             VALUES (2, 'Commode', 250, 1, 'Bon état', 2, 1, 1)"
+        );
+        $db->exec(
+            "INSERT INTO produit (id, nom, prix, stock, etat, categorie_id, actif, created_by)
+             VALUES (3, 'Masquée', 50, 1, 'Bon état', 2, 0, 1)"
+        );
+
+        $products = new ProduitModel($db);
+
+        $this->assertSame([2], array_column($products->activeForCatalogue(2, 'Bon état'), 'id'));
+        $this->assertSame([1], array_column($products->activeForCatalogue(null, 'À restaurer'), 'id'));
+        $this->assertSame(['Bon état', 'À restaurer'], $products->statesForCatalogue());
+    }
+
     public function testProductModelUpdatesProductAndKeepsExistingImageWhenNoReplacementIsProvided(): void
     {
         $db = $this->createDatabase();

@@ -20,19 +20,28 @@ class ProduitModel
     /**
      * @return list<array{id:int,name:string,description:?string,image:?string,urlimage:?string,price:float,stock:int,epoque:?string,etat:?string,category:string}>
      */
-    public function activeForCatalogue(): array
+    public function activeForCatalogue(?int $categoryId = null, ?string $state = null): array
     {
-        $stmt = $this->db->query(
+        $conditions = ['produit.actif = 1'];
+        $parameters = [];
+        if ($categoryId !== null) {
+            $conditions[] = 'produit.categorie_id = :category_id';
+            $parameters['category_id'] = $categoryId;
+        }
+        if ($state !== null && $state !== '') {
+            $conditions[] = 'produit.etat = :state';
+            $parameters['state'] = $state;
+        }
+
+        $stmt = $this->db->prepare(
             'SELECT produit.id, produit.nom, produit.description, produit.image, produit.urlimage,
                 produit.prix, produit.stock, produit.epoque, produit.etat, categorie.libelle AS category
              FROM produit
              INNER JOIN categorie ON categorie.id = produit.categorie_id
-             WHERE produit.actif = 1
+             WHERE ' . implode(' AND ', $conditions) . '
              ORDER BY produit.id'
         );
-        if ($stmt === false) {
-            throw new RuntimeException('Impossible de charger le catalogue.');
-        }
+        $stmt->execute($parameters);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
         $products = [];
         foreach ($rows as $row) {
@@ -53,6 +62,23 @@ class ProduitModel
         }
 
         return $products;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function statesForCatalogue(): array
+    {
+        $stmt = $this->db->query(
+            "SELECT DISTINCT etat FROM produit
+             WHERE actif = 1 AND etat IS NOT NULL AND TRIM(etat) <> ''
+             ORDER BY etat"
+        );
+        if ($stmt === false) {
+            throw new RuntimeException('Impossible de charger les états du catalogue.');
+        }
+
+        return array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN));
     }
 
     /**

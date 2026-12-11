@@ -298,6 +298,10 @@ class PhpViewTest extends TestCase
             'csrfToken' => 'test-token',
             'currentPage' => 'catalogue',
             'products' => [$product],
+            'categoryOptions' => [['id' => 1, 'libelle' => 'Horlogerie']],
+            'stateOptions' => ['Bon état'],
+            'selectedCategory' => 1,
+            'selectedState' => 'Bon état',
         ];
 
         $html = $view->fetch('shop/catalogue', $data);
@@ -306,6 +310,10 @@ class PhpViewTest extends TestCase
         $this->assertStringContainsString('name="product_id" value="3"', $html);
         $this->assertStringContainsString('/panier/ajouter', $html);
         $this->assertStringContainsString('/catalogue/produit?id=3', $html);
+        $this->assertStringContainsString('name="categorie"', $html);
+        $this->assertStringContainsString('name="etat"', $html);
+        $this->assertStringContainsString('<option value="1" selected>', $html);
+        $this->assertStringContainsString('<option value="Bon état" selected>', $html);
 
         $data['authUser']['role'] = 'gestionnaire';
         $html = $view->fetch('shop/catalogue', $data);
@@ -313,6 +321,8 @@ class PhpViewTest extends TestCase
         $this->assertStringContainsString('/gestionnaire/produits/supprimer', $html);
         $this->assertStringContainsString('data-confirm="Voulez-vous vraiment supprimer ce produit ?"', $html);
         $this->assertStringContainsString('<script nonce="test-nonce" src="/assets/js/confirm-delete.js" defer></script>', $html);
+        $this->assertStringContainsString('name="categorie"', $html);
+        $this->assertStringContainsString('name="etat"', $html);
         $this->assertStringNotContainsString('/panier/ajouter', $html);
 
         $data['authUser']['role'] = 'visiteur';
@@ -320,6 +330,13 @@ class PhpViewTest extends TestCase
         $this->assertStringNotContainsString('/panier/ajouter', $html);
         $this->assertStringNotContainsString('/gestionnaire/produits/supprimer', $html);
         $this->assertStringNotContainsString('/gestionnaire?modifier=3', $html);
+        $this->assertStringContainsString('name="categorie"', $html);
+        $this->assertStringContainsString('name="etat"', $html);
+
+        $data['authUser']['role'] = 'admin';
+        $html = $view->fetch('shop/catalogue', $data);
+        $this->assertStringContainsString('name="categorie"', $html);
+        $this->assertStringContainsString('name="etat"', $html);
     }
 
     public function testProductDetailActionsAreLimitedByRole(): void

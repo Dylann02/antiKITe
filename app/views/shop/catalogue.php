@@ -5,7 +5,13 @@
 /** @var string $csrfToken */
 /** @var mixed $authUser */
 /** @var list<array{id: int, name: string, description: ?string, image: ?string, urlimage: ?string, price: float, stock: int, epoque: ?string, etat: ?string, category: string}> $products */
+/** @var list<array{id:int,libelle:string}> $categoryOptions */
+/** @var list<string> $stateOptions */
 $pageTitle = 'Catalogue';
+$categoryOptions = is_array($categoryOptions ?? null) ? $categoryOptions : [];
+$stateOptions = is_array($stateOptions ?? null) ? $stateOptions : [];
+$selectedCategory = isset($selectedCategory) && is_int($selectedCategory) ? $selectedCategory : null;
+$selectedState = is_string($selectedState ?? null) ? $selectedState : '';
 $price = static function (float $amount): string {
     return number_format($amount, 2, ',', ' ') . ' €';
 };
@@ -22,6 +28,36 @@ require __DIR__ . '/../partials/header.php';
 <?php if (is_string($successMessage ?? null) && $successMessage !== ''): ?>
     <p class="manager-feedback manager-feedback-success" role="status"><?= $escape($successMessage) ?></p>
 <?php endif; ?>
+
+<form class="filter-form catalogue-filter" action="<?= $escape($baseUrl . 'catalogue') ?>" method="get">
+    <div class="field">
+        <label for="catalogue-category">Catégorie</label>
+        <select id="catalogue-category" name="categorie">
+            <option value="">Toutes les catégories</option>
+            <?php foreach ($categoryOptions as $category): ?>
+                <?php if (!isset($category['id'], $category['libelle'])) { continue; } ?>
+                <option value="<?= $escape((string) $category['id']) ?>" <?= $selectedCategory === $category['id'] ? 'selected' : '' ?>>
+                    <?= $escape($category['libelle']) ?>
+                </option>
+            <?php endforeach; ?>
+        </select>
+    </div>
+    <div class="field">
+        <label for="catalogue-state">État</label>
+        <select id="catalogue-state" name="etat">
+            <option value="">Tous les états</option>
+            <?php foreach ($stateOptions as $stateOption): ?>
+                <option value="<?= $escape($stateOption) ?>" <?= $selectedState === $stateOption ? 'selected' : '' ?>>
+                    <?= $escape($stateOption) ?>
+                </option>
+            <?php endforeach; ?>
+        </select>
+    </div>
+    <button class="button" type="submit">Filtrer</button>
+    <?php if ($selectedCategory !== null || $selectedState !== ''): ?>
+        <a class="button button-secondary" href="<?= $escape($baseUrl . 'catalogue') ?>">Effacer les filtres</a>
+    <?php endif; ?>
+</form>
 
 <section class="product-grid" aria-label="Antiquités disponibles">
     <?php if ($products === []): ?>

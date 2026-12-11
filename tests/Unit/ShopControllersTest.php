@@ -48,6 +48,39 @@ class ShopControllersTest extends DatabaseTestCase
         $controller->index();
     }
 
+    public function testCatalogueControllerAppliesCategoryAndStateFilters(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'visiteur');
+        $this->seedProduct($db, 1, 'Pendule', 100.0, 2);
+        $db->exec("UPDATE produit SET etat = 'À restaurer' WHERE id = 1");
+        $db->exec("INSERT INTO categorie (id, libelle) VALUES (2, 'Mobilier')");
+        $db->exec(
+            "INSERT INTO produit (id, nom, prix, stock, etat, categorie_id, actif, created_by)
+             VALUES (2, 'Commode', 250, 1, 'Bon état', 2, 1, 1)"
+        );
+        $request = new \stdClass();
+        $request->data = new Collection();
+        $request->query = new Collection(['categorie' => '2', 'etat' => 'Bon état']);
+        $app = $this->createApp($request);
+        $app->expects($this->once())
+            ->method('render')
+            ->with('shop/catalogue', $this->callback(static function (array $data): bool {
+                return array_column($data['products'], 'id') === [2]
+                    && $data['selectedCategory'] === 2
+                    && $data['selectedState'] === 'Bon état'
+                    && count($data['categoryOptions']) === 2
+                    && $data['stateOptions'] === ['Bon état', 'À restaurer'];
+            }));
+
+        (new CatalogueController(
+            $app,
+            new Config(['app' => ['base_url' => '/']]),
+            $this->createSession(),
+            $db
+        ))->index();
+    }
+
     public function testCatalogueControllerRendersRequestedProductDetails(): void
     {
         $db = $this->createDatabase();
