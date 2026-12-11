@@ -42,7 +42,13 @@ $breadcrumbs = is_array($breadcrumbs ?? null) ? $breadcrumbs : [];
             </nav>
             <div class="account">
                 <span class="role-label"><?= $escape(strtoupper((string) ($authUser['role'] ?? ''))) ?></span>
-                <span class="account-name"><?= $escape((string) ($authUser['name'] ?? '')) ?></span>
+                <?php if (($authUser['role'] ?? null) === 'utilisateur'): ?>
+                    <a class="account-name" href="<?= $escape($baseUrl . 'profil') ?>">
+                        <?= $escape((string) ($authUser['name'] ?? '')) ?>
+                    </a>
+                <?php else: ?>
+                    <span class="account-name"><?= $escape((string) ($authUser['name'] ?? '')) ?></span>
+                <?php endif; ?>
                 <form class="logout-form" action="<?= $escape($baseUrl . 'logout') ?>" method="post">
                     <input type="hidden" name="csrf_token" value="<?= $escape($csrfToken) ?>">
                     <button class="logout-button" type="submit">Quitter</button>

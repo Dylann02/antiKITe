@@ -13,9 +13,11 @@ use App\Controller\AdminController;
 use App\Controller\CatalogueController;
 use App\Controller\GestionnaireController;
 use App\Controller\PanierController;
+use App\Controller\ProfileController;
 use App\Middleware\AdminAccessMiddleware;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\PanierAccessMiddleware;
+use App\Middleware\UserAccessMiddleware;
 use App\Middleware\ManagerAccessMiddleware;
 use App\Middleware\SecurityHeadersMiddleware;
 use App\Utils\DatabaseFactory;
@@ -43,6 +45,12 @@ $router->group('', function (Router $router) use ($config) {
             $router->post('/adresse', [PanierController::class, 'saveAddress']);
             $router->post('/commander', [PanierController::class, 'passerCommande']);
         }, [PanierAccessMiddleware::class]);
+
+        $router->group('/profil', function (Router $router) {
+            $router->get('', [ProfileController::class, 'show']);
+            $router->get('/modifier', [ProfileController::class, 'edit']);
+            $router->post('/modifier', [ProfileController::class, 'update']);
+        }, [UserAccessMiddleware::class]);
 
         $router->group('/gestionnaire', function (Router $router) {
             $router->get('', [GestionnaireController::class, 'index']);

@@ -8,6 +8,7 @@ use App\Middleware\AdminAccessMiddleware;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\ManagerAccessMiddleware;
 use App\Middleware\PanierAccessMiddleware;
+use App\Middleware\UserAccessMiddleware;
 use flight\Engine;
 use flight\Session;
 use PHPUnit\Framework\TestCase;
@@ -37,6 +38,15 @@ class RoleAccessMiddlewareTest extends TestCase
         $this->assertTrue($middleware->before([]));
     }
 
+    public function testProfileRouteAllowsUtilisateur(): void
+    {
+        $session = $this->createSession(['role' => 'utilisateur']);
+        $app = $this->createApp();
+        $middleware = new UserAccessMiddleware($app, $session);
+
+        $this->assertTrue($middleware->before([]));
+    }
+
     /**
      * @return array<int, array{class-string<AuthMiddleware>, string}>
      */
@@ -44,6 +54,9 @@ class RoleAccessMiddlewareTest extends TestCase
     {
         return [
             [PanierAccessMiddleware::class, 'visiteur'],
+            [UserAccessMiddleware::class, 'admin'],
+            [UserAccessMiddleware::class, 'gestionnaire'],
+            [UserAccessMiddleware::class, 'visiteur'],
             [ManagerAccessMiddleware::class, 'admin'],
             [AdminAccessMiddleware::class, 'gestionnaire'],
         ];

@@ -8,6 +8,7 @@ use App\Controller\AdminController;
 use App\Controller\CatalogueController;
 use App\Controller\GestionnaireController;
 use App\Controller\PanierController;
+use App\Controller\ProfileController;
 use App\Utils\Config;
 use Dice\Dice;
 use flight\Engine;
@@ -104,6 +105,77 @@ class ShopControllersTest extends DatabaseTestCase
             $this->createSession(),
             $db
         ))->showProduct();
+    }
+
+    public function testProfileControllerRendersOnlyAuthenticatedUsersProfile(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'utilisateur', 'nina@example.test');
+        $db->exec("UPDATE users SET telephone = '0600000000' WHERE id = 1");
+        $request = new \stdClass();
+        $request->data = new Collection();
+        $app = $this->createApp($request);
+        $app->expects($this->once())
+            ->method('render')
+            ->with('profile/show', $this->callback(static function (array $data): bool {
+                return $data['profile']['id'] === 1
+                    && $data['profile']['email'] === 'nina@example.test'
+                    && $data['profile']['telephone'] === '0600000000';
+            }));
+
+        (new ProfileController(
+            $app,
+            new Config(['app' => ['base_url' => '/']]),
+            $this->createSession(),
+            $db
+        ))->show();
+    }
+
+    public function testProfileControllerUpdatesCurrentUserAfterCsrfValidation(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'utilisateur', 'ancien@example.test');
+        $request = new \stdClass();
+        $request->data = new Collection([
+            'csrf_token' => 'valid-token',
+            'prenom' => 'Nina',
+            'nom' => 'Martin',
+            'email' => 'Nina@Example.test',
+            'telephone' => '0600000000',
+        ]);
+        $app = $this->createApp($request);
+        $app->expects($this->once())->method('redirect')->with('/profil');
+        $session = $this->getMockBuilder(Session::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['get', 'set', 'delete'])
+            ->getMock();
+        $session->method('get')->willReturnCallback(static function (string $key) {
+            if ($key === 'auth_user') {
+                return ['id' => 1, 'name' => 'Compte Utilisateur', 'email' => 'ancien@example.test', 'role' => 'utilisateur'];
+            }
+            return $key === 'csrf_token' ? 'valid-token' : null;
+        });
+        $session->expects($this->exactly(2))->method('set')->willReturnCallback(
+            static function (string $key, $value) use ($session): Session {
+                return $session;
+            }
+        );
+
+        (new ProfileController(
+            $app,
+            new Config(['app' => ['base_url' => '/']]),
+            $session,
+            $db
+        ))->update();
+
+        $profile = $this->statement($db, 'SELECT prenom, nom, email, telephone FROM users WHERE id = 1')
+            ->fetch(PDO::FETCH_ASSOC);
+        $this->assertSame([
+            'prenom' => 'Nina',
+            'nom' => 'Martin',
+            'email' => 'nina@example.test',
+            'telephone' => '0600000000',
+        ], $profile);
     }
 
     public function testSplitControllersRenderTheirOwnPages(): void
