@@ -116,6 +116,16 @@ abstract class DatabaseTestCase extends TestCase
                 FOREIGN KEY (target_user_id) REFERENCES users(id) ON DELETE SET NULL,
                 FOREIGN KEY (product_id) REFERENCES produit(id) ON DELETE SET NULL
             );
+            CREATE TABLE historique_statut_commande (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                commande_id INTEGER NOT NULL,
+                ancien_statut TEXT,
+                nouveau_statut TEXT NOT NULL,
+                user_id INTEGER,
+                date_changement DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (commande_id) REFERENCES commande(id) ON DELETE RESTRICT,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+            );
             CREATE TABLE posts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 title TEXT NOT NULL,

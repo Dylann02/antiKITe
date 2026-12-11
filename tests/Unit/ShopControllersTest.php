@@ -10,6 +10,7 @@ use App\Controller\GestionnaireController;
 use App\Controller\PanierController;
 use App\Controller\ProfileController;
 use App\Model\AuditLogModel;
+use App\Model\OrderStatusHistoryModel;
 use App\Utils\Config;
 use Dice\Dice;
 use flight\Engine;
@@ -489,6 +490,38 @@ class ShopControllersTest extends DatabaseTestCase
             $db,
             'SELECT action FROM audit_log'
         )->fetchColumn());
+    }
+
+    public function testAdminControllerRendersOrderStatusHistoryForTheSelectedOrder(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'utilisateur');
+        $this->seedUser($db, 2, 'gestionnaire');
+        $db->exec(
+            "INSERT INTO adresse (id, user_id, rue, ville, code_postal, pays)
+             VALUES (1, 1, 'Rue Test', 'Lyon', '69000', 'France')"
+        );
+        $db->exec(
+            "INSERT INTO commande (id, user_id, adresse_id, total, statut)
+             VALUES (1, 1, 1, 100, 'En attente')"
+        );
+        (new OrderStatusHistoryModel($db))->record(1, null, 'En attente', 1);
+        $request = new \stdClass();
+        $request->query = new Collection(['id' => '1']);
+        $app = $this->createApp($request);
+        $app->expects($this->once())
+            ->method('render')
+            ->with('shop/admin-order', $this->callback(static function (array $data): bool {
+                return $data['order']['reference'] === '#CMD-001'
+                    && $data['statusHistory'][0]['nouveau_statut'] === 'En attente';
+            }));
+
+        (new AdminController(
+            $app,
+            new Config(['app' => ['base_url' => '/']]),
+            $this->createSession('admin'),
+            $db
+        ))->orderDetails();
     }
 
     /**

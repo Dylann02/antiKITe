@@ -6,6 +6,8 @@ namespace App\Controller;
 
 use App\Model\AdminDashboardModel;
 use App\Model\AuditLogModel;
+use App\Model\CommandeModel;
+use App\Model\OrderStatusHistoryModel;
 use App\Model\ProduitModel;
 use App\Model\RoleModel;
 use App\Model\UserModel;
@@ -187,6 +189,31 @@ class AdminController extends BaseController
                 'toDate' => $toDate,
             ],
         ]));
+    }
+
+    public function orderDetails(): void
+    {
+        $orderId = filter_var(
+            $this->app->request()->query->id ?? null,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+        if ($orderId === false || $orderId === null) {
+            $this->app->halt(400, 'Identifiant de commande invalide.');
+            return;
+        }
+
+        $orders = new CommandeModel($this->db);
+        $order = $orders->findByIdForAdmin((int) $orderId);
+        if ($order === null) {
+            $this->app->halt(404, 'Commande introuvable.');
+            return;
+        }
+
+        $this->renderPage('shop/admin-order', 'admin-order', [
+            'order' => $order,
+            'statusHistory' => (new OrderStatusHistoryModel($this->db))->findAllByOrder((int) $orderId),
+        ]);
     }
 
     private function isValidDate(string $value): bool

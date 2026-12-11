@@ -37,7 +37,7 @@ $breadcrumbs = is_array($breadcrumbs ?? null) ? $breadcrumbs : [];
                     <a class="nav-link" href="<?= $escape($baseUrl . 'gestionnaire') ?>"<?= $currentPage === 'gestionnaire' ? ' aria-current="page"' : '' ?>>Gestionnaire</a>
                 <?php endif; ?>
                 <?php if (($authUser['role'] ?? null) === 'admin'): ?>
-                    <a class="nav-link" href="<?= $escape($baseUrl . 'admin') ?>"<?= $currentPage === 'admin' ? ' aria-current="page"' : '' ?>>Admin</a>
+                    <a class="nav-link" href="<?= $escape($baseUrl . 'admin') ?>"<?= in_array($currentPage, ['admin', 'admin-order'], true) ? ' aria-current="page"' : '' ?>>Admin</a>
                     <a class="nav-link" href="<?= $escape($baseUrl . 'admin/journal') ?>"<?= $currentPage === 'journal' ? ' aria-current="page"' : '' ?>>Journal</a>
                 <?php endif; ?>
             </nav>

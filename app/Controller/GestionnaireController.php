@@ -293,7 +293,7 @@ class GestionnaireController extends BaseController
         }
 
         try {
-            $shipped = (new CommandeModel($this->db))->shipForManager((int) $orderId);
+            $shipped = (new CommandeModel($this->db))->shipForManager((int) $orderId, $managerId);
         } catch (DomainException $e) {
             $this->app->halt(409, $e->getMessage());
             return;

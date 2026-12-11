@@ -10,6 +10,7 @@ use App\Model\AuditLogModel;
 use App\Model\CommandeModel;
 use App\Model\PanierModel;
 use App\Model\ProduitModel;
+use App\Model\OrderStatusHistoryModel;
 use App\Model\UserModel;
 use DomainException;
 use flight\database\SimplePdo;
@@ -298,12 +299,66 @@ class ModelsTest extends DatabaseTestCase
         $this->assertSame(1, (int) $this->statement($db, 'SELECT COUNT(*) FROM detail_commande')->fetchColumn());
         $this->assertSame(1, (int) $this->statement($db, 'SELECT stock FROM produit WHERE id = 1')->fetchColumn());
         $this->assertSame(0, (int) $this->statement($db, 'SELECT COUNT(*) FROM detail_panier')->fetchColumn());
+        $this->assertSame([[
+            'id' => 1,
+            'ancien_statut' => null,
+            'nouveau_statut' => CommandeModel::STATUS_PENDING,
+            'user_id' => 1,
+            'user_name' => 'Compte Utilisateur',
+            'date_changement' => $this->statement(
+                $db,
+                'SELECT date_changement FROM historique_statut_commande WHERE commande_id = ' . $orderId
+            )->fetchColumn(),
+        ]], (new OrderStatusHistoryModel($db))->findAllByOrder($orderId));
 
         $this->assertTrue((new CommandeModel($db))->validateForManager($orderId, 2));
         $this->assertSame(
             CommandeModel::STATUS_VALIDATED,
             $this->statement($db, 'SELECT statut FROM commande WHERE id = ' . $orderId)->fetchColumn()
         );
+        $this->assertTrue((new CommandeModel($db))->shipForManager($orderId, 2));
+
+        $history = (new OrderStatusHistoryModel($db))->findAllByOrder($orderId);
+        $this->assertSame([
+            [null, CommandeModel::STATUS_PENDING, 1],
+            [CommandeModel::STATUS_PENDING, CommandeModel::STATUS_VALIDATED, 2],
+            [CommandeModel::STATUS_VALIDATED, CommandeModel::STATUS_SHIPPED, 2],
+        ], array_map(static function (array $event): array {
+            return [$event['ancien_statut'], $event['nouveau_statut'], $event['user_id']];
+        }, $history));
+        $orderDetails = (new CommandeModel($db))->findByIdForAdmin($orderId);
+        $this->assertNotNull($orderDetails);
+        $this->assertSame('#CMD-' . str_pad((string) $orderId, 3, '0', STR_PAD_LEFT), $orderDetails['reference']);
+        $this->assertSame('Compte Utilisateur', $orderDetails['customer']);
+        $this->assertSame('Compte Gestionnaire', $orderDetails['manager']);
+    }
+
+    public function testCommandeModelRejectsForbiddenStatusTransitionWithoutHistoryEntry(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'utilisateur');
+        $this->seedUser($db, 2, 'gestionnaire');
+        $db->exec("INSERT INTO adresse (id, user_id, rue, ville, code_postal, pays) VALUES (1, 1, 'Rue Test', 'Lyon', '69000', 'France')");
+        $db->exec(
+            "INSERT INTO commande (id, user_id, adresse_id, total, statut)
+             VALUES (1, 1, 1, 100, 'En attente')"
+        );
+
+        try {
+            (new CommandeModel($db))->shipForManager(1, 2);
+            $this->fail('A pending order must not be shipped.');
+        } catch (DomainException $e) {
+            $this->assertSame('Seules les commandes validées peuvent être expédiées.', $e->getMessage());
+        }
+
+        $this->assertSame(CommandeModel::STATUS_PENDING, $this->statement(
+            $db,
+            'SELECT statut FROM commande WHERE id = 1'
+        )->fetchColumn());
+        $this->assertSame(0, (int) $this->statement(
+            $db,
+            'SELECT COUNT(*) FROM historique_statut_commande'
+        )->fetchColumn());
     }
 
     public function testAdminDashboardModelReportsLiveOrderAndProductMetrics(): void

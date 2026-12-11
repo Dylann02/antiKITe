@@ -60,7 +60,7 @@ Pour préparer une base neuve ou appliquer les migrations en attente :
 php runway migrate
 ```
 
-La migration SQLite [`20261207233000_create_users_and_roles.sql`](../migrations/20261207233000_create_users_and_roles.sql) crée les tables de départ `roles` et `users`, puis insère les comptes de démonstration. [`20261208110500_complete_shop_schema.sql`](../migrations/20261208110500_complete_shop_schema.sql) renomme `roles` en `role`, renomme le libellé du rôle en `libelle` et crée les tables de la boutique. [`20261208113717_add_product_image_url.sql`](../migrations/20261208113717_add_product_image_url.sql) ajoute l'URL d'image des produits. [`20261211150000_create_audit_log.sql`](../migrations/20261211150000_create_audit_log.sql) crée le journal des actions sensibles. Des migrations `.mysql.sql` correspondantes sont utilisées avec MySQL.
+La migration SQLite [`20261207233000_create_users_and_roles.sql`](../migrations/20261207233000_create_users_and_roles.sql) crée les tables de départ `roles` et `users`, puis insère les comptes de démonstration. [`20261208110500_complete_shop_schema.sql`](../migrations/20261208110500_complete_shop_schema.sql) renomme `roles` en `role`, renomme le libellé du rôle en `libelle` et crée les tables de la boutique. [`20261208113717_add_product_image_url.sql`](../migrations/20261208113717_add_product_image_url.sql) ajoute l'URL d'image des produits. [`20261211150000_create_audit_log.sql`](../migrations/20261211150000_create_audit_log.sql) crée le journal des actions sensibles. [`20261211160000_create_order_status_history.sql`](../migrations/20261211160000_create_order_status_history.sql) crée l'historique des statuts de commande. Des migrations `.mysql.sql` correspondantes sont utilisées avec MySQL.
 
 Le chemin SQLite défini par `DB_SQLITE_PATH` peut être absolu ou relatif à la racine du projet. Les migrations et le serveur doivent utiliser la même configuration et donc la même base.
 
@@ -144,6 +144,7 @@ Toutes les pages protégées sont contrôlées côté serveur. Les liens cachés
 | `POST /gestionnaire/commandes/valider` | `ManagerAccessMiddleware` | `gestionnaire` |
 | `GET /admin` | `AdminAccessMiddleware` | `admin` |
 | `GET /admin/journal` | `AdminAccessMiddleware` | `admin` |
+| `GET /admin/commande?id=…` | `AdminAccessMiddleware` | `admin` |
 | `POST /admin/utilisateurs/role` | `AdminAccessMiddleware` + CSRF | `admin` |
 | `POST /admin/produits/supprimer-definitivement` | `AdminAccessMiddleware` + CSRF | `admin` |
 
@@ -173,6 +174,7 @@ Après l'autorisation, un contrôleur spécialisé choisit la vue à rendre et l
 | `/gestionnaire` | `GestionnaireController` → `app/views/shop/manager.php` |
 | `/admin` | `AdminController` → `app/views/shop/admin.php` |
 | `/admin/journal` | `AdminController` → `app/views/shop/admin-journal.php` |
+| `/admin/commande?id=…` | `AdminController` → `app/views/shop/admin-order.php` |
 
 La navigation de [`app/views/partials/header.php`](../app/views/partials/header.php) affiche le catalogue à tous les utilisateurs connectés et masque les liens spécifiques selon le rôle. Cette logique améliore l'interface, mais les middlewares restent l'autorité pour l'accès réel.
 
@@ -191,6 +193,7 @@ Les modèles sont des classes PDO simples qui reçoivent la connexion partagée 
 | [`PanierModel`](../app/Model/PanierModel.php) | `panier` |
 | [`DetailPanierModel`](../app/Model/DetailPanierModel.php) | `detail_panier` |
 | [`CommandeModel`](../app/Model/CommandeModel.php) | `commande` |
+| [`OrderStatusHistoryModel`](../app/Model/OrderStatusHistoryModel.php) | `historique_statut_commande` |
 | [`DetailCommandeModel`](../app/Model/DetailCommandeModel.php) | `detail_commande` |
 | [`PostModel`](../app/Model/PostModel.php) | `posts` |
 
@@ -200,6 +203,8 @@ Les modèles sont des classes PDO simples qui reçoivent la connexion partagée 
 
 - `POST /gestionnaire/produits` vérifie le jeton CSRF et les champs, vérifie que la catégorie existe, puis appelle `ProduitModel::createForManager()`. Le produit est associé à l'identifiant du gestionnaire connecté et est activé à la création.
 - `POST /gestionnaire/commandes/valider` vérifie le jeton CSRF, puis appelle `CommandeModel::validateForManager()`. Seule une commande « En attente » peut passer à « Validée » ; l'identifiant du gestionnaire et la date de validation sont enregistrés.
+- `POST /gestionnaire/commandes/expedier` ne permet que la transition « Validée » → « Expédiée ».
+- La création enregistre l’état initial « En attente ». Les transitions autorisées (« En attente » → « Validée » → « Expédiée ») et leur historique sont appliqués ensemble dans une transaction ; une transition refusée n’ajoute aucune entrée.
 - Les deux POST sont dans le groupe protégé par `ManagerAccessMiddleware` et exigent un jeton CSRF. Après une opération réussie, ils redirigent vers le tableau de bord et affichent un message temporaire en session ; une erreur de saisie réaffiche le formulaire avec les valeurs fournies.
 
 Le catalogue et le panier utilisent les modèles `ProduitModel` et `PanierModel`. Les opérations d'ajout, de changement de quantité et de retrait du panier restent protégées par le middleware utilisateur et le jeton CSRF. Le tableau de bord admin charge ses indicateurs depuis `AdminDashboardModel`.
@@ -210,6 +215,10 @@ transaction. Les suppressions/archivages de produits sont journalisés avec
 l’initiateur et le nom du produit. Le journal `/admin/journal` est paginé et
 filtrable par action, utilisateur et date ; les actions réussies ne contiennent
 aucun mot de passe, jeton ou adresse e-mail de connexion.
+
+Le détail d’une commande et son historique des statuts sont accessibles
+uniquement à l’administrateur depuis le tableau de bord. L’historique est
+chronologique et identifie l’utilisateur à l’origine de chaque changement.
 
 ## 6. Déconnexion
 

@@ -3,7 +3,7 @@
 /** @var string $csrfToken */
 /** @var mixed $authUser */
 /** @var array{revenue:float,orderCount:int,pendingCount:int,validatedCount:int,shippedCount:int,activeProductCount:int,categoryCount:int,uniquePieceCount:int} $metrics */
-/** @var list<array{reference:string,customer:string,manager:string,city:string,date:string,status:string,total:float}> $recentOrders */
+/** @var list<array{id:int,reference:string,customer:string,manager:string,city:string,date:string,status:string,total:float}> $recentOrders */
 /** @var list<array{name:string,revenue:float,percentage:int}> $categorySales */
 /** @var list<array{id:int,name:string,deletedAt:?string,hasOrders:bool}> $products */
 /** @var list<array<string,mixed>> $users */
@@ -119,10 +119,10 @@ require __DIR__ . '/../partials/header.php';
         <div class="panel-heading"><h2>Suivi des commandes récentes</h2></div>
         <div class="table-wrap">
             <table class="data-table">
-                <thead><tr><th>Réf.</th><th>Client</th><th>Gestionnaire</th><th>Statut</th><th>Total</th></tr></thead>
+                <thead><tr><th>Réf.</th><th>Client</th><th>Gestionnaire</th><th>Statut</th><th>Total</th><th>Détail</th></tr></thead>
                 <tbody>
                     <?php if ($recentOrders === []): ?>
-                        <tr><td colspan="5" class="subheading">Aucune commande enregistrée.</td></tr>
+                        <tr><td colspan="6" class="subheading">Aucune commande enregistrée.</td></tr>
                     <?php else: ?>
                         <?php foreach ($recentOrders as $order): ?>
                             <?php $statusClass = $order['status'] === 'En attente' ? 'status-warning' : 'status-success'; ?>
@@ -135,6 +135,7 @@ require __DIR__ . '/../partials/header.php';
                                 <td><?= $escape($order['manager'] !== '' ? $order['manager'] : '—') ?></td>
                                 <td><span class="status <?= $escape($statusClass) ?>"><?= $escape($order['status']) ?></span></td>
                                 <td class="mono"><?= $escape($money($order['total'])) ?></td>
+                                <td><a class="button button-secondary" href="<?= $escape($baseUrl) ?>admin/commande?id=<?= $escape($order['id']) ?>">Historique</a></td>
                             </tr>
                         <?php endforeach; ?>
                     <?php endif; ?>

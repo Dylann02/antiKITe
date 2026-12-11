@@ -190,6 +190,40 @@ class MigrateCommandTest extends TestCase
         $this->assertNotContains('password', $userColumns);
     }
 
+    public function testOrderStatusHistoryMigrationCreatesChronologyTable(): void
+    {
+        $db = new SimplePdo('sqlite::memory:', null, null, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        ]);
+        $db->exec('PRAGMA foreign_keys = ON');
+        $db->exec(
+            'CREATE TABLE users (id INTEGER PRIMARY KEY);
+             CREATE TABLE commande (id INTEGER PRIMARY KEY);'
+        );
+
+        $migrationPath = dirname(__DIR__, 2) . '/migrations/20261211160000_create_order_status_history.sql';
+        $sql = file_get_contents($migrationPath);
+        $this->assertNotFalse($sql);
+        foreach ($this->splitSql($sql) as $statement) {
+            $db->exec($statement);
+        }
+
+        $table = $db->query(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'historique_statut_commande'"
+        );
+        $this->assertInstanceOf(\PDOStatement::class, $table);
+        $this->assertSame('historique_statut_commande', $table->fetchColumn());
+
+        $columns = $db->query('PRAGMA table_info(historique_statut_commande)');
+        $this->assertInstanceOf(\PDOStatement::class, $columns);
+        $columnNames = array_column($columns->fetchAll(PDO::FETCH_ASSOC), 'name');
+        $this->assertContains('ancien_statut', $columnNames);
+        $this->assertContains('nouveau_statut', $columnNames);
+        $this->assertContains('user_id', $columnNames);
+        $this->assertContains('date_changement', $columnNames);
+    }
+
     public function testDemoCatalogueMigrationSeedsProductsAndCanBeReapplied(): void
     {
         $db = new SimplePdo('sqlite::memory:', null, null, [

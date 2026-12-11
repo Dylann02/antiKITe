@@ -52,6 +52,7 @@ production.
 - `/gestionnaire` : gestion des produits et des commandes
 - `/admin` : tableau de bord administrateur
 - `/admin/journal` : journal paginé des actions sensibles, réservé à l’administrateur
+- `/admin/commande?id=<id>` : détail et chronologie des statuts d’une commande, réservé à l’administrateur
 
 L’accès aux pages est déterminé par le rôle du compte connecté.
 
@@ -59,6 +60,10 @@ Le journal conserve les connexions échouées, les suppressions ou archivages de
 produits et les changements de rôle. Il ne contient ni mot de passe, ni jeton,
 ni adresse e-mail tentée. Depuis `/admin`, un administrateur peut également
 attribuer un rôle à un autre compte ; cette opération est journalisée.
+
+Les statuts suivent les transitions serveur `En attente → Validée → Expédiée`.
+L’état initial et chaque transition sont historisés avec l’utilisateur et la
+date, puis affichés chronologiquement dans le détail admin de la commande.
 
 ## Base de données
 

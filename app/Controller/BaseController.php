@@ -58,6 +58,7 @@ abstract class BaseController
             'panier' => 'Panier',
             'gestionnaire' => 'Gestionnaire',
             'admin' => 'Administration',
+            'admin-order' => 'Détail de commande',
             'journal' => 'Journal des actions',
         ];
         if (!isset($labels[$currentPage])) {

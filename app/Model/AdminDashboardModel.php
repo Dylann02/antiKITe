@@ -20,7 +20,7 @@ class AdminDashboardModel
     /**
      * @return array{
      *     metrics:array{revenue:float,orderCount:int,pendingCount:int,validatedCount:int,shippedCount:int,activeProductCount:int,categoryCount:int,uniquePieceCount:int},
-     *     recentOrders:list<array{reference:string,customer:string,manager:string,city:string,date:string,status:string,total:float}>,
+     *     recentOrders:list<array{id:int,reference:string,customer:string,manager:string,city:string,date:string,status:string,total:float}>,
      *     categorySales:list<array{name:string,revenue:float,percentage:int}>,
      *     updatedAt:string
      * }
@@ -81,8 +81,10 @@ class AdminDashboardModel
         foreach ($orders as $row) {
             $dateValue = (string) ($row['date_commande'] ?? '');
             $timestamp = strtotime($dateValue);
+            $id = (int) $row['id'];
             $recentOrders[] = [
-                'reference' => '#CMD-' . str_pad((string) $row['id'], 3, '0', STR_PAD_LEFT),
+                'id' => $id,
+                'reference' => '#CMD-' . str_pad((string) $id, 3, '0', STR_PAD_LEFT),
                 'customer' => trim(
                     (string) ($row['client_first_name'] ?? '') . ' ' . (string) ($row['client_last_name'] ?? '')
                 ),

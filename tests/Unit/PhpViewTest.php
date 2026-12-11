@@ -197,6 +197,7 @@ class PhpViewTest extends TestCase
                 'uniquePieceCount' => 1,
             ],
             'recentOrders' => [[
+                'id' => 9,
                 'reference' => '#CMD-009',
                 'customer' => '<script>Client</script>',
                 'manager' => 'Marc Durand',
@@ -218,8 +219,63 @@ class PhpViewTest extends TestCase
         $this->assertStringContainsString('&lt;script&gt;Client&lt;/script&gt;', $html);
         $this->assertStringNotContainsString('<script>Client</script>', $html);
         $this->assertStringContainsString('Expédiée', $html);
+        $this->assertStringContainsString('href="/admin/commande?id=9"', $html);
         $this->assertStringContainsString('Mobilier', $html);
         $this->assertStringContainsString('value="100"', $html);
+    }
+
+    public function testAdminOrderViewRendersStatusHistoryChronologically(): void
+    {
+        $view = new View(dirname(__DIR__, 2) . '/app/views');
+        $view->extension = '.php';
+        $view->restrictToPath = true;
+
+        $html = $view->fetch('shop/admin-order', [
+            'baseUrl' => '/',
+            'authUser' => ['id' => 7, 'name' => 'Admin', 'role' => 'admin'],
+            'csrfToken' => 'test-token',
+            'currentPage' => 'admin-order',
+            'breadcrumbs' => [
+                ['label' => 'Accueil', 'url' => '/catalogue'],
+                ['label' => 'Détail de commande', 'url' => null],
+            ],
+            'order' => [
+                'id' => 9,
+                'reference' => '#CMD-009',
+                'status' => 'Expédiée',
+                'total' => 285.0,
+                'date' => '2026-12-11 12:00:00',
+                'customer' => 'Nina Martin',
+                'city' => 'Lyon',
+                'manager' => 'Marc Durand',
+            ],
+            'statusHistory' => [
+                [
+                    'id' => 1,
+                    'ancien_statut' => null,
+                    'nouveau_statut' => 'En attente',
+                    'user_id' => 7,
+                    'user_name' => 'Nina Martin',
+                    'date_changement' => '2026-12-11 12:00:00',
+                ],
+                [
+                    'id' => 2,
+                    'ancien_statut' => 'En attente',
+                    'nouveau_statut' => 'Validée',
+                    'user_id' => 8,
+                    'user_name' => 'Marc Durand',
+                    'date_changement' => '2026-12-11 12:30:00',
+                ],
+            ],
+        ]);
+
+        $this->assertStringContainsString('Détail #CMD-009', $html);
+        $this->assertStringContainsString('En attente → Validée', $html);
+        $this->assertLessThan(
+            strpos($html, 'En attente → Validée'),
+            strpos($html, 'Commande créée · En attente')
+        );
+        $this->assertStringContainsString('Marc Durand', $html);
     }
 
     public function testPanierViewRendersDynamicValuesAndEscapesProductNames(): void
