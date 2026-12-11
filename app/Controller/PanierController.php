@@ -30,6 +30,10 @@ class PanierController extends BaseController
         if (is_string($addressError)) {
             $this->session->delete('address_error');
         }
+        $popupMessage = $this->session->get('panier_popup');
+        if (is_string($popupMessage)) {
+            $this->session->delete('panier_popup');
+        }
 
         $this->renderPage('shop/panier', 'panier', array_merge(
             (new PanierModel($this->db))->pageDataForUser($userId),
@@ -38,6 +42,7 @@ class PanierController extends BaseController
                     ? $successMessage
                     : (is_string($addressSuccess) ? $addressSuccess : null),
                 'errorMessage' => is_string($addressError) ? $addressError : null,
+                'popupMessage' => is_string($popupMessage) ? $popupMessage : null,
             ]
         ));
     }
@@ -142,7 +147,8 @@ class PanierController extends BaseController
         try {
             (new PanierModel($this->db))->changeProductQuantity($userId, (int) $productId, (int) $quantity);
         } catch (DomainException $e) {
-            $this->app->halt(409, $e->getMessage());
+            $this->session->set('panier_popup', $e->getMessage());
+            $this->app->redirect($this->config->baseUrl() . 'panier');
             return;
         }
 

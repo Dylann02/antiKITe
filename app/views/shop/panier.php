@@ -1,5 +1,6 @@
 <?php
 /** @var string $baseUrl */
+/** @var string $cspNonce */
 /** @var \Closure(string): string $escape */
 /** @var string $csrfToken */
 /** @var int|null $panierId */
@@ -29,6 +30,11 @@ require __DIR__ . '/../partials/header.php';
 <?php endif; ?>
 <?php if (is_string($errorMessage ?? null) && $errorMessage !== ''): ?>
     <p class="manager-feedback manager-feedback-error" role="alert"><?= $escape($errorMessage) ?></p>
+<?php endif; ?>
+<?php if (is_string($popupMessage ?? null) && $popupMessage !== ''): ?>
+    <script nonce="<?= $escape($cspNonce ?? '') ?>">
+        window.alert(<?= json_encode($popupMessage, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>);
+    </script>
 <?php endif; ?>
 
 <div class="panier-layout">

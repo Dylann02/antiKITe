@@ -216,6 +216,36 @@ class PhpViewTest extends TestCase
         $this->assertStringContainsString('name="csrf_token" value="test-token"', $html);
     }
 
+    public function testPanierViewShowsStockErrorOnlyInNonceProtectedPopup(): void
+    {
+        $view = new View(dirname(__DIR__, 2) . '/app/views');
+        $view->extension = '.php';
+        $view->restrictToPath = true;
+
+        $html = $view->fetch('shop/panier', [
+            'baseUrl' => '/',
+            'cspNonce' => 'popup-nonce',
+            'authUser' => ['id' => 7, 'name' => 'Compte test', 'role' => 'utilisateur'],
+            'csrfToken' => 'test-token',
+            'currentPage' => 'panier',
+            'panierId' => null,
+            'items' => [],
+            'itemCount' => 0,
+            'subtotal' => 0.0,
+            'shippingCost' => 0.0,
+            'total' => 0.0,
+            'address' => null,
+            'successMessage' => null,
+            'errorMessage' => null,
+            'popupMessage' => 'La quantité demandée dépasse le stock disponible.',
+        ]);
+
+        $this->assertStringContainsString('<script nonce="popup-nonce">', $html);
+        $this->assertStringContainsString('window.alert(', $html);
+        $this->assertStringContainsString('La quantit\\u00e9 demand\\u00e9e d\\u00e9passe le stock disponible.', $html);
+        $this->assertStringNotContainsString('manager-feedback-error', $html);
+    }
+
     public function testPanierViewOffersAddressFormWhenAddressIsMissing(): void
     {
         $view = new View(dirname(__DIR__, 2) . '/app/views');

@@ -151,6 +151,41 @@ class ShopControllersTest extends DatabaseTestCase
         );
     }
 
+    public function testPanierControllerRedirectsWithPopupWhenQuantityExceedsStock(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'utilisateur');
+        $this->seedProduct($db, 1, 'Pendule', 10.0, 2);
+        $panier = new \App\Model\PanierModel($db);
+        $panier->addProduct(1, 1);
+        $panier->addProduct(1, 1);
+
+        $request = new \stdClass();
+        $request->data = (object) [
+            'csrf_token' => 'valid-token',
+            'product_id' => '1',
+            'quantity' => '3',
+        ];
+        $app = $this->createApp($request);
+        $app->expects($this->once())->method('redirect')->with('/panier');
+        $app->expects($this->never())->method('halt');
+        $session = $this->createSession();
+        $session->expects($this->once())->method('set')->with(
+            'panier_popup',
+            'La quantité demandée dépasse le stock disponible.'
+        );
+
+        (new PanierController(
+            $app,
+            new Config(['app' => ['base_url' => '/']]),
+            $session,
+            $db
+        ))->modifierQuantite();
+
+        $quantity = $this->statement($db, 'SELECT quantite FROM detail_panier')->fetchColumn();
+        $this->assertSame(2, (int) $quantity);
+    }
+
     public function testGestionnaireControllerCreatesProductFromValidatedForm(): void
     {
         $db = $this->createDatabase();
