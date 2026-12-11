@@ -4,24 +4,24 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Model\Post;
+use App\Model\PostModel;
 use flight\database\SimplePdo;
 use flight\Engine;
 
 /**
- * Example CRUD-ish controller using ActiveRecord + SimplePdo.
+ * Example read controller using a PDO model.
  * Run `php runway migrate` first so the posts table exists.
  */
 class PostController
 {
-    /** @var Engine<object> */
+    /** @var Engine */
     private $app;
 
     /** @var SimplePdo */
     private $db;
 
     /**
-     * @param Engine<object> $app
+     * @param Engine $app
      */
     public function __construct(Engine $app, SimplePdo $db)
     {
@@ -31,11 +31,8 @@ class PostController
 
     public function index(): void
     {
-        $post = new Post($this->db);
-        $posts = $post->orderByColumn('id', 'DESC')->findAll();
-
         $this->app->render('posts/index', [
-            'posts' => $posts,
+            'posts' => (new PostModel($this->db))->findAll(),
         ]);
     }
 
@@ -44,10 +41,8 @@ class PostController
      */
     public function show($id): void
     {
-        $post = new Post($this->db);
-        $post->find((int) $id);
-
-        if (!$post->isHydrated()) {
+        $post = (new PostModel($this->db))->findById((int) $id);
+        if ($post === false) {
             $this->app->halt(404, 'Post not found');
             return;
         }
@@ -59,24 +54,7 @@ class PostController
 
     public function apiIndex(): void
     {
-        $post = new Post($this->db);
-        $posts = $post->orderByColumn('id', 'DESC')->findAll();
-
-        $data = [];
-        foreach ($posts as $row) {
-            // findAll() is typed as ActiveRecord[]; narrow to Post for @property fields
-            if (!$row instanceof Post) {
-                continue;
-            }
-            $data[] = [
-                'id' => $row->id,
-                'title' => $row->title,
-                'content' => $row->content,
-                'created_at' => $row->created_at,
-            ];
-        }
-
-        $this->app->json($data, 200, true, 'utf-8', JSON_PRETTY_PRINT);
+        $this->app->json((new PostModel($this->db))->findAll(), 200, true, 'utf-8', JSON_PRETTY_PRINT);
     }
 
     /**
@@ -84,19 +62,12 @@ class PostController
      */
     public function apiShow($id): void
     {
-        $post = new Post($this->db);
-        $post->find((int) $id);
-
-        if (!$post->isHydrated()) {
+        $post = (new PostModel($this->db))->findById((int) $id);
+        if ($post === false) {
             $this->app->json(['error' => 'Post not found'], 404);
             return;
         }
 
-        $this->app->json([
-            'id' => $post->id,
-            'title' => $post->title,
-            'content' => $post->content,
-            'created_at' => $post->created_at,
-        ], 200, true, 'utf-8', JSON_PRETTY_PRINT);
+        $this->app->json($post, 200, true, 'utf-8', JSON_PRETTY_PRINT);
     }
 }

@@ -9,10 +9,13 @@
  */
 
 use App\Controller\AuthController;
-use App\Controller\ShopPagesController;
+use App\Controller\AdminController;
+use App\Controller\CatalogueController;
+use App\Controller\GestionnaireController;
+use App\Controller\PanierController;
 use App\Middleware\AdminAccessMiddleware;
 use App\Middleware\AuthMiddleware;
-use App\Middleware\BasketAccessMiddleware;
+use App\Middleware\PanierAccessMiddleware;
 use App\Middleware\ManagerAccessMiddleware;
 use App\Middleware\SecurityHeadersMiddleware;
 use App\Utils\DatabaseFactory;
@@ -26,27 +29,27 @@ $router->group('', function (Router $router) use ($config) {
         $router->post('/logout', [AuthController::class, 'logout']);
 
         $router->group('/catalogue', function (Router $router) {
-            $router->get('', [ShopPagesController::class, 'catalogue']);
+            $router->get('', [CatalogueController::class, 'index']);
         }, [AuthMiddleware::class]);
 
         $router->group('/panier', function (Router $router) {
-            $router->get('', [ShopPagesController::class, 'basket']);
-            $router->post('/ajouter', [ShopPagesController::class, 'addToBasket']);
-            $router->post('/quantite', [ShopPagesController::class, 'updateBasketQuantity']);
-            $router->post('/retirer', [ShopPagesController::class, 'removeFromBasket']);
-            $router->post('/adresse', [ShopPagesController::class, 'saveAddress']);
-            $router->post('/commander', [ShopPagesController::class, 'placeOrder']);
-        }, [BasketAccessMiddleware::class]);
+            $router->get('', [PanierController::class, 'index']);
+            $router->post('/ajouter', [PanierController::class, 'ajouterProduit']);
+            $router->post('/quantite', [PanierController::class, 'modifierQuantite']);
+            $router->post('/retirer', [PanierController::class, 'retirerProduit']);
+            $router->post('/adresse', [PanierController::class, 'saveAddress']);
+            $router->post('/commander', [PanierController::class, 'passerCommande']);
+        }, [PanierAccessMiddleware::class]);
 
         $router->group('/gestionnaire', function (Router $router) {
-            $router->get('', [ShopPagesController::class, 'manager']);
-            $router->post('/produits', [ShopPagesController::class, 'createProduct']);
-            $router->post('/commandes/valider', [ShopPagesController::class, 'validateOrder']);
-            $router->post('/commandes/expedier', [ShopPagesController::class, 'shipOrder']);
+            $router->get('', [GestionnaireController::class, 'index']);
+            $router->post('/produits', [GestionnaireController::class, 'createProduct']);
+            $router->post('/commandes/valider', [GestionnaireController::class, 'validateOrder']);
+            $router->post('/commandes/expedier', [GestionnaireController::class, 'shipOrder']);
         }, [ManagerAccessMiddleware::class]);
 
         $router->group('/admin', function (Router $router) {
-            $router->get('', [ShopPagesController::class, 'admin']);
+            $router->get('', [AdminController::class, 'index']);
         }, [AdminAccessMiddleware::class]);
     }
 }, [SecurityHeadersMiddleware::class]);

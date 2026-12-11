@@ -32,7 +32,7 @@ Les quatre roles utilises sont :
 4. AuthController::login() lit les champs depuis la requête Flight.
 5. Le jeton CSRF envoyé est comparé au jeton stocké en session avec
    hash_equals(). Si le jeton est invalide, la requête s'arrête avec HTTP 400.
-6. AuthService::authenticate() fait une requête préparée sur users, joint roles,
+6. UserModel::authenticate() fait une requête préparée sur users, joint role,
    normalise l'email (trim + minuscules), puis vérifie le mot de passe avec
    password_verify().
 7. En cas d'échec, la vue réaffiche un message générique et l'email saisi.
@@ -87,18 +87,18 @@ Le middleware renvoie explicitement false après le refus pour empêcher Flight
 d'exécuter l'action de la route après la redirection ou le HTTP 403.
 
 
-5. Services et dépendances ajoutés
+5. Modèles et dépendances
 ----------------------------------
-AuthService (app/Utils/AuthService.php)
-  - reçoit flight\database\SimplePdo par injection ;
+UserModel (app/Model/UserModel.php)
+  - reçoit PDO par injection ;
   - cherche l'utilisateur avec une requête paramétrée ;
-  - joint users à roles ;
-  - vérifie users.password avec password_verify() ;
-  - retourne une identité typée (id, name, email, role), ou null si le login
+  - joint users à role ;
+  - vérifie users.password_hash avec password_verify() ;
+  - retourne une identité (id, name, email, role), ou null si le login
     échoue.
 
 AuthController (app/Controller/AuthController.php)
-  - reçoit Engine, Session et AuthService par injection ;
+  - reçoit Engine, Session et la connexion PDO par injection ;
   - affiche le formulaire, traite le login, traite le logout ;
   - vérifie le token CSRF ;
   - renouvelle la session après connexion et déconnexion.
@@ -108,11 +108,11 @@ AuthMiddleware (app/Middleware/AuthMiddleware.php)
   - bloque les routes privées selon la session et le rôle.
 
 services.php
-  - crée SimplePdo lorsque la base est activée ;
+  - crée SimplePdo, partagé comme connexion PDO, lorsque la base est activée ;
   - initialise la session Flight ;
   - configure Twig et ses variables globales ;
-  - configure Dice pour injecter le même Engine, Config, Twig, Session et
-    SimplePdo partagé.
+  - configure Dice pour injecter le même Engine, Config, Session et PDO
+    partagé.
 
 Les classes applicatives ne font pas appel directement à Flight:: ni aux
 superglobales PHP pour lire les données du formulaire ou gérer la session.

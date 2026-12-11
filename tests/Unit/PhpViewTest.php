@@ -30,7 +30,7 @@ class PhpViewTest extends TestCase
 
         foreach ([
             ['shop/catalogue', 'visiteur', 'catalogue'],
-            ['shop/basket', 'utilisateur', 'panier'],
+            ['shop/panier', 'utilisateur', 'panier'],
             ['shop/manager', 'gestionnaire', 'gestionnaire'],
             ['shop/admin', 'admin', 'admin'],
         ] as [$template, $role, $currentPage]) {
@@ -43,9 +43,9 @@ class PhpViewTest extends TestCase
             if ($template === 'shop/catalogue') {
                 $viewData['products'] = [];
             }
-            if ($template === 'shop/basket') {
+            if ($template === 'shop/panier') {
                 $viewData += [
-                    'basketId' => null,
+                    'panierId' => null,
                     'items' => [],
                     'itemCount' => 0,
                     'subtotal' => 0.0,
@@ -139,18 +139,18 @@ class PhpViewTest extends TestCase
         $this->assertStringContainsString('value="100"', $html);
     }
 
-    public function testBasketViewRendersDynamicValuesAndEscapesProductNames(): void
+    public function testPanierViewRendersDynamicValuesAndEscapesProductNames(): void
     {
         $view = new View(dirname(__DIR__, 2) . '/app/views');
         $view->extension = '.php';
         $view->restrictToPath = true;
 
-        $html = $view->fetch('shop/basket', [
+        $html = $view->fetch('shop/panier', [
             'baseUrl' => '/',
             'authUser' => ['id' => 7, 'name' => 'Compte test', 'role' => 'utilisateur'],
             'csrfToken' => 'test-token',
             'currentPage' => 'panier',
-            'basketId' => 9,
+            'panierId' => 9,
             'items' => [[
                 'productId' => 1,
                 'name' => '<script>alert(1)</script>',
@@ -186,18 +186,18 @@ class PhpViewTest extends TestCase
         $this->assertStringContainsString('name="csrf_token" value="test-token"', $html);
     }
 
-    public function testBasketViewOffersAddressFormWhenAddressIsMissing(): void
+    public function testPanierViewOffersAddressFormWhenAddressIsMissing(): void
     {
         $view = new View(dirname(__DIR__, 2) . '/app/views');
         $view->extension = '.php';
         $view->restrictToPath = true;
 
-        $html = $view->fetch('shop/basket', [
+        $html = $view->fetch('shop/panier', [
             'baseUrl' => '/',
             'authUser' => ['id' => 7, 'name' => 'Compte test', 'role' => 'utilisateur'],
             'csrfToken' => 'test-token',
             'currentPage' => 'panier',
-            'basketId' => null,
+            'panierId' => null,
             'items' => [],
             'itemCount' => 0,
             'subtotal' => 0.0,

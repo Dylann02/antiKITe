@@ -70,7 +70,7 @@ When adding pages with third-party scripts, styles, or iframes, **update CSP del
 ## Database and SQL
 
 - Use **prepared statements** / SimplePdo helpers with bound parameters.
-- ActiveRecord condition helpers (`eq`, `like`, etc.) — do not interpolate untrusted strings into raw `where()` SQL.
+- Prepared PDO statements — bind every value originating from a request; never interpolate untrusted values into SQL.
 - Migrations are developer-controlled SQL; do not run user-supplied SQL as migrations.
 
 ---

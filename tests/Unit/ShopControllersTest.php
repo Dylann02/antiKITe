@@ -1,0 +1,211 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit;
+
+use App\Controller\AdminController;
+use App\Controller\CatalogueController;
+use App\Controller\GestionnaireController;
+use App\Controller\PanierController;
+use App\Utils\Config;
+use Dice\Dice;
+use flight\Engine;
+use flight\net\Request;
+use flight\Session;
+use flight\util\Collection;
+use PDO;
+use PHPUnit\Framework\MockObject\MockObject;
+use Tests\Support\DatabaseTestCase;
+
+class ShopControllersTest extends DatabaseTestCase
+{
+    public function testControllerReceivesTheSharedPdoConnectionThroughDice(): void
+    {
+        $db = $this->createDatabase();
+        $app = $this->createApp(new \stdClass());
+        $app->expects($this->once())->method('render')->with(
+            'shop/catalogue',
+            $this->callback(static function (array $data): bool {
+                return $data['products'] === [];
+            })
+        );
+        $session = $this->createSession();
+        $config = new Config(['app' => ['base_url' => '/']]);
+        $container = (new Dice())->addRule('*', [
+            'substitutions' => [
+                Engine::class => $app,
+                Config::class => $config,
+                Session::class => $session,
+                PDO::class => $db,
+            ],
+        ]);
+
+        $controller = $container->create(CatalogueController::class);
+        if (!$controller instanceof CatalogueController) {
+            self::fail('Dice did not construct the catalogue controller.');
+        }
+        $controller->index();
+    }
+
+    public function testSplitControllersRenderTheirOwnPages(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'utilisateur');
+        $request = new \stdClass();
+        $request->data = new \stdClass();
+        $app = $this->createApp($request);
+        $rendered = [];
+        $app->method('render')->willReturnCallback(
+            static function (string $template, array $data) use (&$rendered): void {
+                $rendered[$template] = $data;
+            }
+        );
+        $session = $this->createSession();
+        $config = new Config(['app' => ['base_url' => '/']]);
+
+        (new CatalogueController($app, $config, $session, $db))->index();
+        (new PanierController($app, $config, $session, $db))->index();
+        (new GestionnaireController($app, $config, $session, $db))->index();
+        (new AdminController($app, $config, $session, $db))->index();
+
+        $this->assertSame(
+            ['shop/catalogue', 'shop/panier', 'shop/manager', 'shop/admin'],
+            array_keys($rendered)
+        );
+        $this->assertSame([], $rendered['shop/catalogue']['products']);
+        $this->assertSame([
+            'panierId' => null,
+            'items' => [],
+            'itemCount' => 0,
+            'subtotal' => 0.0,
+            'shippingCost' => 0.0,
+            'total' => 0.0,
+            'address' => null,
+        ], array_intersect_key($rendered['shop/panier'], array_flip([
+            'panierId',
+            'items',
+            'itemCount',
+            'subtotal',
+            'shippingCost',
+            'total',
+            'address',
+        ])));
+        $this->assertSame(0, $rendered['shop/manager']['pendingCount']);
+        $this->assertSame([], $rendered['shop/manager']['categories']);
+        $this->assertSame(0, $rendered['shop/admin']['metrics']['orderCount']);
+    }
+
+    public function testPanierControllerAddsAnArticleAfterCsrfValidation(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'utilisateur');
+        $db->exec("INSERT INTO categorie (id, libelle) VALUES (1, 'Horlogerie')");
+        $db->exec(
+            "INSERT INTO produit (id, nom, prix, stock, categorie_id, actif, created_by)
+             VALUES (1, 'Pendule', 10, 2, 1, 1, 1)"
+        );
+
+        $request = new \stdClass();
+        $request->data = (object) ['csrf_token' => 'valid-token', 'product_id' => '1'];
+        $app = $this->createApp($request);
+        $app->expects($this->once())->method('redirect')->with('/panier');
+        $app->expects($this->never())->method('halt');
+
+        $controller = new PanierController(
+            $app,
+            new Config(['app' => ['base_url' => '/']]),
+            $this->createSession(),
+            $db
+        );
+        $controller->ajouterProduit();
+
+        $this->assertSame(
+            1,
+            (int) $this->statement($db, 'SELECT quantite FROM detail_panier')->fetchColumn()
+        );
+    }
+
+    public function testGestionnaireControllerCreatesProductFromValidatedForm(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'gestionnaire');
+        $db->exec("INSERT INTO categorie (id, libelle) VALUES (1, 'Horlogerie')");
+
+        $request = new Request();
+        $request->data = new Collection([
+            'csrf_token' => 'valid-token',
+            'nom' => 'Pendule ancienne',
+            'categorie_id' => '1',
+            'epoque' => 'XVIIIe',
+            'etat' => 'Bon état',
+            'prix' => '125.50',
+            'stock' => '2',
+            'description' => 'Mouvement révisé',
+        ]);
+        $request->files = new Collection();
+        $app = $this->createApp($request);
+        $app->expects($this->once())->method('redirect')->with('/gestionnaire');
+
+        $session = $this->getMockBuilder(Session::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['get', 'set', 'delete'])
+            ->getMock();
+        $session->method('get')->willReturnCallback(static function (string $key) {
+            if ($key === 'auth_user') {
+                return ['id' => 1, 'name' => 'Compte test', 'role' => 'gestionnaire'];
+            }
+            if ($key === 'csrf_token') {
+                return 'valid-token';
+            }
+            return null;
+        });
+
+        (new GestionnaireController(
+            $app,
+            new Config(['app' => ['base_url' => '/']]),
+            $session,
+            $db
+        ))->createProduct();
+
+        $product = $this->statement($db, 'SELECT nom, prix, stock, created_by FROM produit')
+            ->fetch(PDO::FETCH_ASSOC);
+        $this->assertSame([
+            'nom' => 'Pendule ancienne',
+            'prix' => 125.5,
+            'stock' => 2,
+            'created_by' => 1,
+        ], $product);
+    }
+
+    /**
+     * @return Engine&MockObject
+     */
+    private function createApp(object $request): Engine
+    {
+        $app = $this->getMockBuilder(Engine::class)
+            ->disableOriginalConstructor()
+            ->addMethods(['request', 'redirect', 'render', 'halt'])
+            ->getMock();
+        $app->method('request')->willReturn($request);
+        return $app;
+    }
+
+    private function createSession(): Session
+    {
+        $session = $this->getMockBuilder(Session::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['get', 'set', 'delete'])
+            ->getMock();
+        $session->method('get')->willReturnCallback(static function (string $key) {
+            if ($key === 'auth_user') {
+                return ['id' => 1, 'name' => 'Compte test', 'role' => 'utilisateur'];
+            }
+            if ($key === 'csrf_token') {
+                return 'valid-token';
+            }
+            return null;
+        });
+        return $session;
+    }
+}

@@ -1,6 +1,6 @@
 # Parcours d'authentification et accès aux pages
 
-Ce document décrit le fonctionnement actuel de la connexion AniKiTe : du chargement de l'application à la page accessible selon le rôle, y compris les contrôles du middleware, la session, les modèles ActiveRecord et les opérations disponibles dans l'espace gestionnaire.
+Ce document décrit le fonctionnement actuel de la connexion AniKiTe : du chargement de l'application à la page accessible selon le rôle, y compris les contrôles du middleware, la session, les modèles PDO et les opérations disponibles dans les espaces de la boutique.
 
 ## Vue d'ensemble
 
@@ -14,7 +14,7 @@ flowchart TD
     F --> G["POST /login : email, mot de passe, jeton CSRF"]
     G --> H{"Jeton CSRF valide ?"}
     H -- Non --> I["HTTP 400 : requête refusée"]
-    H -- Oui --> J["User::authenticate()"]
+    H -- Oui --> J["UserModel::authenticate()"]
     J --> K{"Email et mot de passe valides ?"}
     K -- Non --> L["Réafficher le login avec un message d'erreur"]
     K -- Oui --> M["Renouveler la session et enregistrer auth_user"]
@@ -27,7 +27,7 @@ flowchart TD
     P --> S
     Q --> S
     R --> S
-    S --> T["ShopPagesController rend la vue PHP autorisée"]
+    S --> T["Le contrôleur de la fonctionnalité rend la vue PHP autorisée"]
 ```
 
 ## 1. Démarrage de l'application
@@ -134,10 +134,10 @@ Toutes les pages protégées sont contrôlées côté serveur. Les liens cachés
 | Route | Middleware d'accès | Rôles autorisés |
 |---|---|---|
 | `GET /catalogue` | `AuthMiddleware` | `visiteur`, `utilisateur`, `gestionnaire`, `admin` |
-| `GET /panier` | `BasketAccessMiddleware` | `utilisateur` |
-| `POST /panier/ajouter` | `BasketAccessMiddleware` | `utilisateur` |
-| `POST /panier/quantite` | `BasketAccessMiddleware` | `utilisateur` |
-| `POST /panier/retirer` | `BasketAccessMiddleware` | `utilisateur` |
+| `GET /panier` | `PanierAccessMiddleware` | `utilisateur` |
+| `POST /panier/ajouter` | `PanierAccessMiddleware` | `utilisateur` |
+| `POST /panier/quantite` | `PanierAccessMiddleware` | `utilisateur` |
+| `POST /panier/retirer` | `PanierAccessMiddleware` | `utilisateur` |
 | `GET /gestionnaire` | `ManagerAccessMiddleware` | `gestionnaire` |
 | `POST /gestionnaire/produits` | `ManagerAccessMiddleware` | `gestionnaire` |
 | `POST /gestionnaire/commandes/valider` | `ManagerAccessMiddleware` | `gestionnaire` |
@@ -145,7 +145,7 @@ Toutes les pages protégées sont contrôlées côté serveur. Les liens cachés
 
 Les trois middlewares spécialisés héritent de [`AuthMiddleware`](../app/Middleware/AuthMiddleware.php) et remplacent sa liste de rôles autorisés :
 
-- [`BasketAccessMiddleware`](../app/Middleware/BasketAccessMiddleware.php) autorise uniquement `utilisateur` ;
+- [`PanierAccessMiddleware`](../app/Middleware/PanierAccessMiddleware.php) autorise uniquement `utilisateur` ;
 - [`ManagerAccessMiddleware`](../app/Middleware/ManagerAccessMiddleware.php) autorise uniquement `gestionnaire` ;
 - [`AdminAccessMiddleware`](../app/Middleware/AdminAccessMiddleware.php) autorise uniquement `admin`.
 
@@ -160,43 +160,43 @@ Le catalogue accepte les quatre rôles connus, mais il n'est pas accessible sans
 
 ## 5. Rendu des pages
 
-Après l'autorisation, [`ShopPagesController`](../app/Controller/ShopPagesController.php) choisit la vue à rendre et lui transmet l'utilisateur de session :
+Après l'autorisation, un contrôleur spécialisé choisit la vue à rendre et lui transmet l'utilisateur de session :
 
 | Route | Vue |
 |---|---|
-| `/catalogue` | `app/views/shop/catalogue.php` |
-| `/panier` | `app/views/shop/basket.php` |
-| `/gestionnaire` | `app/views/shop/manager.php` |
-| `/admin` | `app/views/shop/admin.php` |
+| `/catalogue` | `CatalogueController` → `app/views/shop/catalogue.php` |
+| `/panier` | `PanierController` → `app/views/shop/panier.php` |
+| `/gestionnaire` | `GestionnaireController` → `app/views/shop/manager.php` |
+| `/admin` | `AdminController` → `app/views/shop/admin.php` |
 
 La navigation de [`app/views/partials/header.php`](../app/views/partials/header.php) affiche le catalogue à tous les utilisateurs connectés et masque les liens spécifiques selon le rôle. Cette logique améliore l'interface, mais les middlewares restent l'autorité pour l'accès réel.
 
 ### Modèles liés aux tables
 
-Chaque modèle étend `flight\ActiveRecord` et déclare explicitement sa table. Les contrôleurs injectent `SimplePdo`, puis appellent les méthodes des modèles : les requêtes et écritures ne sont pas placées dans les contrôleurs.
+Les modèles sont des classes PDO simples qui reçoivent la connexion partagée par injection. Ils utilisent des requêtes préparées et retournent des lignes associatives ; les contrôleurs ne contiennent pas de SQL. Il n'y a pas de couche de services métier.
 
 | Modèle | Table |
 |---|---|
-| [`Role`](../app/Model/Role.php) | `role` |
-| [`User`](../app/Model/User.php) | `users` |
-| [`Address`](../app/Model/Address.php) | `adresse` |
-| [`Category`](../app/Model/Category.php) | `categorie` |
-| [`Product`](../app/Model/Product.php) | `produit` |
-| [`Basket`](../app/Model/Basket.php) | `panier` |
-| [`BasketItem`](../app/Model/BasketItem.php) | `detail_panier` |
-| [`Order`](../app/Model/Order.php) | `commande` |
-| [`OrderItem`](../app/Model/OrderItem.php) | `detail_commande` |
-| [`Post`](../app/Model/Post.php) | `posts` |
+| [`RoleModel`](../app/Model/RoleModel.php) | `role` |
+| [`UserModel`](../app/Model/UserModel.php) | `users` |
+| [`AdresseModel`](../app/Model/AdresseModel.php) | `adresse` |
+| [`CategorieModel`](../app/Model/CategorieModel.php) | `categorie` |
+| [`ProduitModel`](../app/Model/ProduitModel.php) | `produit` |
+| [`PanierModel`](../app/Model/PanierModel.php) | `panier` |
+| [`DetailPanierModel`](../app/Model/DetailPanierModel.php) | `detail_panier` |
+| [`CommandeModel`](../app/Model/CommandeModel.php) | `commande` |
+| [`DetailCommandeModel`](../app/Model/DetailCommandeModel.php) | `detail_commande` |
+| [`PostModel`](../app/Model/PostModel.php) | `posts` |
 
 ### Espace gestionnaire
 
-`GET /gestionnaire` appelle `ShopPagesController::manager()`. Le contrôleur demande à `Category::allForSelect()` les catégories du formulaire et à `Order::managerOverview()` les totaux par statut et les cinq commandes récentes. La vue [`app/views/shop/manager.php`](../app/views/shop/manager.php) n'accède pas à la base et échappe toutes les valeurs affichées.
+`GET /gestionnaire` appelle `GestionnaireController::index()`. Le contrôleur demande à `CategorieModel::allForSelect()` les catégories du formulaire et à `CommandeModel::managerOverview()` les totaux par statut et les cinq commandes récentes. La vue [`app/views/shop/manager.php`](../app/views/shop/manager.php) n'accède pas à la base et échappe toutes les valeurs affichées.
 
-- `POST /gestionnaire/produits` vérifie le jeton CSRF et les champs, vérifie que la catégorie existe, puis appelle `Product::createForManager()`. Le produit est associé à l'identifiant du gestionnaire connecté et est activé à la création.
-- `POST /gestionnaire/commandes/valider` vérifie le jeton CSRF, puis appelle `Order::validateForManager()`. Seule une commande « En attente » peut passer à « Validée » ; l'identifiant du gestionnaire et la date de validation sont enregistrés.
+- `POST /gestionnaire/produits` vérifie le jeton CSRF et les champs, vérifie que la catégorie existe, puis appelle `ProduitModel::createForManager()`. Le produit est associé à l'identifiant du gestionnaire connecté et est activé à la création.
+- `POST /gestionnaire/commandes/valider` vérifie le jeton CSRF, puis appelle `CommandeModel::validateForManager()`. Seule une commande « En attente » peut passer à « Validée » ; l'identifiant du gestionnaire et la date de validation sont enregistrés.
 - Les deux POST sont dans le groupe protégé par `ManagerAccessMiddleware` et exigent un jeton CSRF. Après une opération réussie, ils redirigent vers le tableau de bord et affichent un message temporaire en session ; une erreur de saisie réaffiche le formulaire avec les valeurs fournies.
 
-Le catalogue et le panier utilisent également les modèles `Product` et `Basket`. Les opérations d'ajout, de changement de quantité et de retrait du panier restent protégées par le middleware utilisateur et le jeton CSRF. Le tableau de bord admin conserve pour l'instant ses chiffres de démonstration.
+Le catalogue et le panier utilisent les modèles `ProduitModel` et `PanierModel`. Les opérations d'ajout, de changement de quantité et de retrait du panier restent protégées par le middleware utilisateur et le jeton CSRF. Le tableau de bord admin charge ses indicateurs depuis `AdminDashboardModel`.
 
 ## 6. Déconnexion
 
@@ -235,11 +235,14 @@ La session existe, mais son rôle n'est pas autorisé pour la route demandée. U
 
 - Routes et groupes de middleware : [`app/config/routes.php`](../app/config/routes.php)
 - Authentification, redirections et déconnexion : [`app/Controller/AuthController.php`](../app/Controller/AuthController.php)
-- Recherche utilisateur et vérification du mot de passe : [`app/Model/User.php`](../app/Model/User.php)
+- Recherche utilisateur et vérification du mot de passe : [`app/Model/UserModel.php`](../app/Model/UserModel.php)
 - Modèles de la boutique : [`app/Model/`](../app/Model)
-- Catalogue, panier et espace gestionnaire : [`app/Controller/ShopPagesController.php`](../app/Controller/ShopPagesController.php)
+- Catalogue : [`app/Controller/CatalogueController.php`](../app/Controller/CatalogueController.php)
+- Panier : [`app/Controller/PanierController.php`](../app/Controller/PanierController.php)
+- Espace gestionnaire : [`app/Controller/GestionnaireController.php`](../app/Controller/GestionnaireController.php)
+- Tableau de bord administrateur : [`app/Controller/AdminController.php`](../app/Controller/AdminController.php)
 - Contrôle d'accès général : [`app/Middleware/AuthMiddleware.php`](../app/Middleware/AuthMiddleware.php)
-- Contrôles de rôle : [`app/Middleware/BasketAccessMiddleware.php`](../app/Middleware/BasketAccessMiddleware.php), [`app/Middleware/ManagerAccessMiddleware.php`](../app/Middleware/ManagerAccessMiddleware.php), [`app/Middleware/AdminAccessMiddleware.php`](../app/Middleware/AdminAccessMiddleware.php)
+- Contrôles de rôle : [`app/Middleware/PanierAccessMiddleware.php`](../app/Middleware/PanierAccessMiddleware.php), [`app/Middleware/ManagerAccessMiddleware.php`](../app/Middleware/ManagerAccessMiddleware.php), [`app/Middleware/AdminAccessMiddleware.php`](../app/Middleware/AdminAccessMiddleware.php)
 - Comptes et tables de démonstration : [`migrations/20261207233000_create_users_and_roles.sql`](../migrations/20261207233000_create_users_and_roles.sql)
 - Tests des redirections : [`tests/Unit/AuthControllerTest.php`](../tests/Unit/AuthControllerTest.php)
 - Tests d'accès par rôle : [`tests/Unit/RoleAccessMiddlewareTest.php`](../tests/Unit/RoleAccessMiddlewareTest.php)

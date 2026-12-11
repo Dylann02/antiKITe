@@ -1,4 +1,4 @@
  chiffre d’affaires des commandes validées ou expédiées,
   volumes par statut, inventaire actif, pièces uniques, 
   cinq commandes récentes et répartition des ventes par catégorie.
-   Le contrôleur Flight fournit les données à la vue via AdminDashboardService.php; les valeurs fictives ont été retirées de admin.php.
+   AdminController fournit les données à la vue via AdminDashboardModel.php; les valeurs fictives ont été retirées de admin.php.

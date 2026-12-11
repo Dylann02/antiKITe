@@ -6,8 +6,8 @@ namespace Tests\Unit;
 
 use App\Middleware\AdminAccessMiddleware;
 use App\Middleware\AuthMiddleware;
-use App\Middleware\BasketAccessMiddleware;
 use App\Middleware\ManagerAccessMiddleware;
+use App\Middleware\PanierAccessMiddleware;
 use flight\Engine;
 use flight\Session;
 use PHPUnit\Framework\TestCase;
@@ -28,11 +28,11 @@ class RoleAccessMiddlewareTest extends TestCase
         $this->assertFalse($middleware->before([]));
     }
 
-    public function testBasketRouteAllowsUtilisateur(): void
+    public function testPanierRouteAllowsUtilisateur(): void
     {
         $session = $this->createSession(['role' => 'utilisateur']);
         $app = $this->createApp();
-        $middleware = new BasketAccessMiddleware($app, $session);
+        $middleware = new PanierAccessMiddleware($app, $session);
 
         $this->assertTrue($middleware->before([]));
     }
@@ -43,7 +43,7 @@ class RoleAccessMiddlewareTest extends TestCase
     public static function restrictedRoleProvider(): array
     {
         return [
-            [BasketAccessMiddleware::class, 'visiteur'],
+            [PanierAccessMiddleware::class, 'visiteur'],
             [ManagerAccessMiddleware::class, 'admin'],
             [AdminAccessMiddleware::class, 'gestionnaire'],
         ];

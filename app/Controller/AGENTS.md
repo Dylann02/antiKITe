@@ -14,8 +14,8 @@ HTTP action classes. One public method per route action (or a small coherent set
 4. **Views:** `$this->app->render('template', $data)` uses Flight's native PHP view engine. Templates are `.php` files under `app/views/`; escape dynamic output with `htmlspecialchars()`.
 5. **JSON:** `$this->app->json($payload, $status)` (optional pretty-print args per core docs). Prefer this over `echo json_encode`.
 6. **404 / early exit:** `$this->app->halt($code, $message)` or return after setting response. For APIs, JSON error body + status is fine.
-7. **Constructor injection only** for dependencies (`Config`, `SimplePdo`, `Session`, etc.). Register shared services in `app/config/services.php`.
-8. **Models:** inject `SimplePdo`, then `new Post($this->db)` (or inject a factory later). Do not invent a static `Model::find()` base class.
+7. **Constructor injection only** for dependencies (`Config`, `PDO`, `Session`, etc.). The shared connection is wired in `app/config/services.php`.
+8. **Models:** inject the shared `PDO`, then instantiate the relevant `*Model` directly. Keep SQL in models; do not add one-call service wrappers.
 9. **No `$_ENV`.** Use injected `App\Utils\Config`.
 10. **Routes stay in `app/config/routes.php`.** Controllers do not register their own routes.
 
@@ -51,6 +51,6 @@ Wire: `$router->get('/example', [ExampleController::class, 'index']);`
 
 ## Do not
 
-- Put SQL strings with unescaped input in the controller (use SimplePdo params / ActiveRecord).
+- Put SQL in controllers; use PDO models with prepared statements instead.
 - Start sessions with raw `session_start()` / `$_SESSION` (use injected Session).
 - Add Laravel-style FormRequest / middleware attributes — this is Flight.

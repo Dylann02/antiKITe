@@ -2,7 +2,7 @@
 /** @var string $baseUrl */
 /** @var \Closure(string): string $escape */
 /** @var string $csrfToken */
-/** @var int|null $basketId */
+/** @var int|null $panierId */
 /** @var list<array{productId: int, name: string, urlimage: ?string, epoque: ?string, quantity: int, unitPrice: float, subtotal: float}> $items */
 /** @var int $itemCount */
 /** @var float $subtotal */
@@ -13,12 +13,12 @@ $pageTitle = 'Panier et commande';
 $price = static function (float $amount): string {
     return number_format($amount, 2, ',', ' ') . ' €';
 };
-$basketReference = $basketId === null ? '—' : sprintf('PAN-%03d', $basketId);
+$panierReference = $panierId === null ? '—' : sprintf('PAN-%03d', $panierId);
 require __DIR__ . '/../partials/header.php';
 ?>
 <section class="page-heading">
     <div>
-        <p class="eyebrow">Panier #<?= $escape($basketReference) ?> · <?= $itemCount ?> article<?= $itemCount > 1 ? 's' : '' ?></p>
+        <p class="eyebrow">Panier #<?= $escape($panierReference) ?> · <?= $itemCount ?> article<?= $itemCount > 1 ? 's' : '' ?></p>
         <h1>Panier et validation de commande</h1>
     </div>
     <a class="button button-secondary" href="<?= $escape($baseUrl . 'catalogue') ?>">← Retour au catalogue</a>
@@ -31,10 +31,10 @@ require __DIR__ . '/../partials/header.php';
     <p class="manager-feedback manager-feedback-error" role="alert"><?= $escape($errorMessage) ?></p>
 <?php endif; ?>
 
-<div class="basket-layout">
+<div class="panier-layout">
     <section class="panel">
         <div class="table-wrap">
-            <table class="basket-table">
+            <table class="panier-table">
                 <thead>
                     <tr><th>Antiquité</th><th>Prix unitaire</th><th>Quantité</th><th>Sous-total</th><th>Action</th></tr>
                 </thead>
@@ -45,11 +45,11 @@ require __DIR__ . '/../partials/header.php';
                         <?php foreach ($items as $item): ?>
                             <tr>
                                 <td>
-                                    <div class="basket-product">
+                                    <div class="panier-product">
                                         <?php if ($item['urlimage'] !== null): ?>
-                                            <img class="basket-art" src="<?= $escape($baseUrl . $item['urlimage']) ?>" alt="" loading="lazy">
+                                            <img class="panier-art" src="<?= $escape($baseUrl . $item['urlimage']) ?>" alt="" loading="lazy">
                                         <?php else: ?>
-                                            <span class="basket-art" aria-hidden="true">🏺</span>
+                                            <span class="panier-art" aria-hidden="true">🏺</span>
                                         <?php endif; ?>
                                         <span>
                                             <strong><?= $escape($item['name']) ?></strong>

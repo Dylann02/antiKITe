@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controller;
 
-use App\Model\User;
+use App\Model\UserModel;
 use App\Utils\Config;
 use flight\database\SimplePdo;
 use flight\Engine;
@@ -52,7 +52,7 @@ class AuthController
             return;
         }
 
-        $user = (new User($this->db))->authenticate($email, $password);
+        $user = (new UserModel($this->db))->authenticate($email, $password);
         if ($user === null) {
             $this->renderLogin('Identifiant ou mot de passe incorrect.', $email);
             return;

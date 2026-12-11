@@ -1,0 +1,167 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit;
+
+use App\Model\AdminDashboardModel;
+use App\Model\AdresseModel;
+use App\Model\CommandeModel;
+use App\Model\PanierModel;
+use App\Model\ProduitModel;
+use App\Model\UserModel;
+use DomainException;
+use flight\database\SimplePdo;
+use PDO;
+use Tests\Support\DatabaseTestCase;
+
+class ModelsTest extends DatabaseTestCase
+{
+    public function testAdresseModelCreatesOnlyOneAddressPerUser(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'utilisateur');
+        $model = new AdresseModel($db);
+        $model->createForUser(1, '14 rue de Turenne', 'Paris', '75004', 'France');
+
+        $address = $model->findAllByUser(1);
+        $this->assertCount(1, $address);
+        $this->assertSame('Paris', $address[0]['ville']);
+
+        $this->expectException(DomainException::class);
+        $model->createForUser(1, 'Autre rue', 'Lyon', '69000', 'France');
+    }
+
+    public function testUserAndProductModelsReadExpectedRows(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'visiteur', 'visiteur@example.test');
+        $db->exec("INSERT INTO categorie (id, libelle) VALUES (1, 'Horlogerie')");
+        $insert = $db->prepare(
+            'INSERT INTO produit (id, nom, prix, stock, epoque, categorie_id, actif, created_by)
+             VALUES (1, :nom, 12.5, 2, :epoque, 1, 1, 1)'
+        );
+        $insert->execute(['nom' => 'Pendule', 'epoque' => 'XVIIIe']);
+        $db->exec(
+            "INSERT INTO produit (id, nom, prix, stock, categorie_id, actif, created_by)
+             VALUES (2, 'Masqué', 10, 1, 1, 0, 1)"
+        );
+
+        $this->assertSame([
+            'id' => 1,
+            'name' => 'Compte Visiteur',
+            'email' => 'visiteur@example.test',
+            'role' => 'visiteur',
+        ], (new UserModel($db))->authenticate(' VISITEUR@example.test ', 'test'));
+        $this->assertNull((new UserModel($db))->authenticate('visiteur@example.test', 'wrong'));
+        $this->assertSame([[
+            'id' => 1,
+            'name' => 'Pendule',
+            'description' => null,
+            'image' => null,
+            'urlimage' => null,
+            'price' => 12.5,
+            'stock' => 2,
+            'epoque' => 'XVIIIe',
+            'etat' => null,
+            'category' => 'Horlogerie',
+        ]], (new ProduitModel($db))->activeForCatalogue());
+    }
+
+    public function testPanierModelEnforcesStockAndReturnsUserSummary(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'utilisateur', 'utilisateur@example.test');
+        $this->seedProduct($db, 1, 'Pendule', 25.0, 2);
+        $db->exec(
+            "INSERT INTO adresse (user_id, rue, ville, code_postal, pays)
+             VALUES (1, 'Rue Test', 'Paris', '75001', 'France')"
+        );
+
+        $panier = new PanierModel($db);
+        $panier->addProduct(1, 1);
+        $panier->addProduct(1, 1);
+        try {
+            $panier->addProduct(1, 1);
+            $this->fail('Adding more than the available stock should fail.');
+        } catch (DomainException $e) {
+            $this->assertSame('La quantité demandée dépasse le stock disponible.', $e->getMessage());
+        }
+
+        $summary = $panier->pageDataForUser(1);
+        $this->assertSame(2, $summary['itemCount']);
+        $this->assertSame(50.0, $summary['subtotal']);
+        $this->assertSame(135.0, $summary['total']);
+        $this->assertIsArray($summary['address']);
+        $this->assertSame('Paris', $summary['address']['ville']);
+        $this->assertSame(2, $summary['items'][0]['quantity']);
+
+        $panier->removeProduct(999, 1);
+        $this->assertSame(2, $panier->pageDataForUser(1)['items'][0]['quantity']);
+    }
+
+    public function testCommandeModelCreatesOrderAndUpdatesStockAtomically(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'utilisateur', 'utilisateur@example.test');
+        $this->seedUser($db, 2, 'gestionnaire', 'gestionnaire@example.test');
+        $this->seedProduct($db, 1, 'Pendule', 25.0, 3);
+        $db->exec(
+            "INSERT INTO adresse (id, user_id, rue, ville, code_postal, pays)
+             VALUES (1, 1, 'Rue Test', 'Paris', '75001', 'France')"
+        );
+
+        $panier = new PanierModel($db);
+        $panier->addProduct(1, 1);
+        $panier->addProduct(1, 1);
+        $orderId = (new CommandeModel($db))->placeFromPanier(1);
+
+        $order = $this->statement(
+            $db,
+            'SELECT user_id, adresse_id, total, statut FROM commande WHERE id = ' . $orderId
+        )->fetch(PDO::FETCH_ASSOC);
+        $this->assertIsArray($order);
+        $this->assertSame(1, (int) $order['user_id']);
+        $this->assertSame(1, (int) $order['adresse_id']);
+        $this->assertSame(135.0, (float) $order['total']);
+        $this->assertSame(CommandeModel::STATUS_PENDING, $order['statut']);
+        $this->assertSame(1, (int) $this->statement($db, 'SELECT COUNT(*) FROM detail_commande')->fetchColumn());
+        $this->assertSame(1, (int) $this->statement($db, 'SELECT stock FROM produit WHERE id = 1')->fetchColumn());
+        $this->assertSame(0, (int) $this->statement($db, 'SELECT COUNT(*) FROM detail_panier')->fetchColumn());
+
+        $this->assertTrue((new CommandeModel($db))->validateForManager($orderId, 2));
+        $this->assertSame(
+            CommandeModel::STATUS_VALIDATED,
+            $this->statement($db, 'SELECT statut FROM commande WHERE id = ' . $orderId)->fetchColumn()
+        );
+    }
+
+    public function testAdminDashboardModelReportsLiveOrderAndProductMetrics(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'utilisateur', 'utilisateur@example.test');
+        $this->seedUser($db, 2, 'gestionnaire', 'gestionnaire@example.test');
+        $db->exec("INSERT INTO categorie (id, libelle) VALUES (1, 'Horlogerie')");
+        $this->seedProduct($db, 1, 'Pendule', 50.0, 1);
+        $db->exec(
+            "INSERT INTO adresse (id, user_id, rue, ville, code_postal, pays)
+             VALUES (1, 1, 'Rue Test', 'Lyon', '69000', 'France')"
+        );
+        $db->exec(
+            "INSERT INTO commande (id, user_id, adresse_id, total, statut, gestionnaire_id)
+             VALUES (1, 1, 1, 135, 'Validée', 2)"
+        );
+        $db->exec(
+            'INSERT INTO detail_commande (commande_id, produit_id, quantite, prix_unitaire)
+             VALUES (1, 1, 1, 50)'
+        );
+
+        $overview = (new AdminDashboardModel($db))->getOverview();
+        $this->assertSame(135.0, $overview['metrics']['revenue']);
+        $this->assertSame(1, $overview['metrics']['validatedCount']);
+        $this->assertSame(1, $overview['metrics']['activeProductCount']);
+        $this->assertSame('Horlogerie', $overview['categorySales'][0]['name']);
+        $this->assertSame(100, $overview['categorySales'][0]['percentage']);
+    }
+
+}

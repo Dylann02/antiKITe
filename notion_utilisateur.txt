@@ -1,6 +1,6 @@
 Notion Utilisateur:
-Creation de ProductService qui  lit le catalogue
-            BasketService gere les articles et vérifie le stock
-            ShopPagesController valide les requêtes et le jeton CSRF. 
+ProduitModel lit le catalogue avec des requêtes PDO préparées.
+PanierModel gère les articles et vérifie le stock.
+PanierController valide les requêtes et le jeton CSRF.
 
 Les routes et formulaires permettent d’ajouter un article, modifier sa quantité et le retirer.

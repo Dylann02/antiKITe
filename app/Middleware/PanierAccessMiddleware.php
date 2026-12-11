@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Middleware;
 
-class BasketAccessMiddleware extends AuthMiddleware
+class PanierAccessMiddleware extends AuthMiddleware
 {
     /**
      * @return list<string>
