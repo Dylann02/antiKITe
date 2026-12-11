@@ -47,7 +47,7 @@ class PanierModel
                     detail_panier.quantite, produit.prix
                  FROM detail_panier
                  INNER JOIN produit ON produit.id = detail_panier.produit_id
-                 WHERE detail_panier.panier_id = :panier_id
+                 WHERE detail_panier.panier_id = :panier_id AND produit.deleted_at IS NULL
                  ORDER BY detail_panier.id'
             );
             $itemQuery->execute(['panier_id' => $panierId]);
@@ -157,7 +157,8 @@ class PanierModel
              FROM panier
              INNER JOIN detail_panier ON detail_panier.panier_id = panier.id
              INNER JOIN produit ON produit.id = detail_panier.produit_id
-             WHERE panier.user_id = :user_id AND produit.id = :produit_id'
+             WHERE panier.user_id = :user_id AND produit.id = :produit_id
+                AND produit.deleted_at IS NULL'
         );
         $stmt->execute(['user_id' => $userId, 'produit_id' => $productId]);
         $line = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -206,10 +207,16 @@ class PanierModel
      */
     private function findAvailableProduct(int $productId): array
     {
-        $stmt = $this->db->prepare('SELECT id, stock, actif FROM produit WHERE id = :id');
+        $stmt = $this->db->prepare(
+            'SELECT id, stock, actif, deleted_at FROM produit WHERE id = :id'
+        );
         $stmt->execute(['id' => $productId]);
         $product = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!is_array($product) || (int) $product['actif'] !== 1) {
+        if (
+            !is_array($product)
+            || (int) $product['actif'] !== 1
+            || $product['deleted_at'] !== null
+        ) {
             throw new DomainException('Cet article n’est plus disponible.');
         }
 

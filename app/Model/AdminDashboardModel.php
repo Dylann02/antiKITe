@@ -47,8 +47,8 @@ class AdminDashboardModel
         $revenueQuery->execute([CommandeModel::STATUS_VALIDATED, CommandeModel::STATUS_SHIPPED]);
         $revenue = $revenueQuery->fetch(PDO::FETCH_ASSOC) ?: [];
         $inventoryQuery = $this->db->query(
-            'SELECT SUM(CASE WHEN actif = 1 THEN 1 ELSE 0 END) AS active_product_count,
-                SUM(CASE WHEN actif = 1 AND stock = 1 THEN 1 ELSE 0 END) AS unique_piece_count
+            'SELECT SUM(CASE WHEN deleted_at IS NULL AND actif = 1 THEN 1 ELSE 0 END) AS active_product_count,
+                SUM(CASE WHEN deleted_at IS NULL AND actif = 1 AND stock = 1 THEN 1 ELSE 0 END) AS unique_piece_count
              FROM produit'
         );
         if ($inventoryQuery === false) {

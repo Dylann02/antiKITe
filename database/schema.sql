@@ -1,3 +1,4 @@
+-- Active: 1796198437653@@127.0.0.1@3306
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS role (
@@ -90,3 +91,5 @@ CREATE TABLE IF NOT EXISTS detail_commande (
     FOREIGN KEY (commande_id) REFERENCES commande(id),
     FOREIGN KEY (produit_id) REFERENCES produit(id)
 );
+
+ALTER TABLE produit ADD COLUMN deleted_at DATETIME;

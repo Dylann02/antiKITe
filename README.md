@@ -70,6 +70,19 @@ Les modèles de l’application sont des classes PDO avec des requêtes prépar�
 Les contrôleurs sont séparés par fonctionnalité ; il n’y a pas de couche de
 services métier.
 
+### Suppression des produits
+
+Le retrait d’un produit par un gestionnaire est logique : `deleted_at` est
+renseigné, le produit disparaît du catalogue et ses lignes de panier sont
+retirées. Les détails de commande sont conservés comme historique. La
+suppression définitive est réservée à l’espace administrateur et est bloquée
+tant qu’un détail de commande référence le produit. Les produits archivés
+restent visibles à l’administrateur pour cette opération.
+
+Pour une base existante gérée par Runway, appliquez la migration avec
+`php runway migrate`. Pour une base créée avec `database/schema.sql`, la colonne
+est ajoutée par le schéma ; ne lancez pas ensuite les migrations sur cette base.
+
 ## Tests
 
 ```bash

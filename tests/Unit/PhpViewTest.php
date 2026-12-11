@@ -29,16 +29,26 @@ class PhpViewTest extends TestCase
         $this->assertStringContainsString('/assets/css/app.css', $login);
 
         foreach ([
-            ['shop/catalogue', 'visiteur', 'catalogue'],
-            ['shop/panier', 'utilisateur', 'panier'],
-            ['shop/manager', 'gestionnaire', 'gestionnaire'],
-            ['shop/admin', 'admin', 'admin'],
-        ] as [$template, $role, $currentPage]) {
+            ['shop/catalogue', 'visiteur', 'catalogue', [['label' => 'Accueil', 'url' => null]]],
+            ['shop/panier', 'utilisateur', 'panier', [
+                ['label' => 'Accueil', 'url' => '/catalogue'],
+                ['label' => 'Panier', 'url' => null],
+            ]],
+            ['shop/manager', 'gestionnaire', 'gestionnaire', [
+                ['label' => 'Accueil', 'url' => '/catalogue'],
+                ['label' => 'Gestionnaire', 'url' => null],
+            ]],
+            ['shop/admin', 'admin', 'admin', [
+                ['label' => 'Accueil', 'url' => '/catalogue'],
+                ['label' => 'Administration', 'url' => null],
+            ]],
+        ] as [$template, $role, $currentPage, $breadcrumbs]) {
             $viewData = [
                 'baseUrl' => '/',
                 'authUser' => ['id' => 7, 'name' => 'Compte test', 'role' => $role],
                 'csrfToken' => 'test-token',
                 'currentPage' => $currentPage,
+                'breadcrumbs' => $breadcrumbs,
             ];
             if ($template === 'shop/catalogue') {
                 $viewData['products'] = [];
@@ -58,6 +68,8 @@ class PhpViewTest extends TestCase
 
             $this->assertStringContainsString('<!DOCTYPE html>', $html);
             $this->assertStringContainsString('/assets/css/app.css', $html);
+            $this->assertStringContainsString('aria-label="Fil d’Ariane"', $html);
+            $this->assertStringContainsString('aria-current="page"', $html);
             $this->assertStringNotContainsString('{{', $html);
         }
     }

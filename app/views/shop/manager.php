@@ -7,6 +7,7 @@ $escape = static function ($value): string {
 };
 $productForm = is_array($productForm ?? null) ? $productForm : [];
 $categories = is_array($categories ?? null) ? $categories : [];
+$products = is_array($products ?? null) ? $products : [];
 $recentOrders = is_array($recentOrders ?? null) ? $recentOrders : [];
 require __DIR__ . '/../partials/header.php';
 ?>
@@ -101,6 +102,40 @@ require __DIR__ . '/../partials/header.php';
                     </div>
                 </div>
             </form>
+        </div>
+    </section>
+
+    <section class="panel">
+        <div class="panel-heading">
+            <div><p class="eyebrow">Inventaire</p><h2>Produits au catalogue</h2></div>
+        </div>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr><th>Produit</th><th>Prix</th><th>Stock</th><th>Action</th></tr>
+                </thead>
+                <tbody>
+                    <?php if ($products === []): ?>
+                        <tr><td colspan="4" class="subheading">Aucun produit au catalogue.</td></tr>
+                    <?php else: ?>
+                        <?php foreach ($products as $product): ?>
+                            <?php if (!is_array($product)) { continue; } ?>
+                            <tr>
+                                <td><?= $escape($product['nom'] ?? '') ?></td>
+                                <td class="mono"><?= $escape(number_format((float) ($product['prix'] ?? 0), 2, ',', ' ')) ?> €</td>
+                                <td><?= $escape($product['stock'] ?? 0) ?></td>
+                                <td>
+                                    <form action="<?= $escape($baseUrl) ?>gestionnaire/produits/supprimer" method="post">
+                                        <input type="hidden" name="csrf_token" value="<?= $escape($csrfToken) ?>">
+                                        <input type="hidden" name="product_id" value="<?= $escape($product['id'] ?? '') ?>">
+                                        <button class="button" type="submit">Retirer du catalogue</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </tbody>
+            </table>
         </div>
     </section>
 

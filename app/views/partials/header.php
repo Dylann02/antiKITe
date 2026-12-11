@@ -6,10 +6,12 @@
  * @var string $currentPage
  * @var string $pageTitle
  * @var mixed $authUser
+ * @var list<array{label:string,url:?string}> $breadcrumbs
  */
 $escape = static function (string $value): string {
     return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 };
+$breadcrumbs = is_array($breadcrumbs ?? null) ? $breadcrumbs : [];
 ?>
 <!DOCTYPE html>
 <html lang="fr">
@@ -49,3 +51,4 @@ $escape = static function (string $value): string {
         <?php endif; ?>
     </header>
     <main>
+        <?php require __DIR__ . '/breadcrumb.php'; ?>

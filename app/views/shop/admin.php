@@ -1,12 +1,16 @@
 <?php
+/** @var string $baseUrl */
+/** @var string $csrfToken */
 /** @var array{revenue:float,orderCount:int,pendingCount:int,validatedCount:int,shippedCount:int,activeProductCount:int,categoryCount:int,uniquePieceCount:int} $metrics */
 /** @var list<array{reference:string,customer:string,manager:string,city:string,date:string,status:string,total:float}> $recentOrders */
 /** @var list<array{name:string,revenue:float,percentage:int}> $categorySales */
+/** @var list<array{id:int,name:string,deletedAt:?string,hasOrders:bool}> $products */
 /** @var string $updatedAt */
 $pageTitle = 'Tableau de bord';
 $metrics = is_array($metrics ?? null) ? $metrics : [];
 $recentOrders = is_array($recentOrders ?? null) ? $recentOrders : [];
 $categorySales = is_array($categorySales ?? null) ? $categorySales : [];
+$products = is_array($products ?? null) ? $products : [];
 $updatedAt = is_string($updatedAt ?? null) ? $updatedAt : date('d/m/Y H:i');
 $escape = static function ($value): string {
     return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
@@ -23,6 +27,13 @@ require __DIR__ . '/../partials/header.php';
     </div>
     <span class="eyebrow">Données chargées le <?= $escape($updatedAt) ?></span>
 </section>
+
+<?php if (is_string($successMessage ?? null) && $successMessage !== ''): ?>
+    <p class="manager-feedback manager-feedback-success" role="status"><?= $escape($successMessage) ?></p>
+<?php endif; ?>
+<?php if (is_string($errorMessage ?? null) && $errorMessage !== ''): ?>
+    <p class="manager-feedback manager-feedback-error" role="alert"><?= $escape($errorMessage) ?></p>
+<?php endif; ?>
 
 <section class="metric-grid" aria-label="Indicateurs généraux">
     <article class="metric-card">
@@ -95,4 +106,42 @@ require __DIR__ . '/../partials/header.php';
         </div>
     </section>
 </div>
+
+<section class="panel">
+    <div class="panel-heading">
+        <div>
+            <h2>Suppression définitive des produits</h2>
+            <p class="subheading">Les produits liés à une commande sont conservés pour préserver l’historique.</p>
+        </div>
+    </div>
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead><tr><th>Produit</th><th>État</th><th>Action</th></tr></thead>
+            <tbody>
+                <?php if ($products === []): ?>
+                    <tr><td colspan="3" class="subheading">Aucun produit enregistré.</td></tr>
+                <?php else: ?>
+                    <?php foreach ($products as $product): ?>
+                        <?php if (!is_array($product)) { continue; } ?>
+                        <tr>
+                            <td><?= $escape($product['name'] ?? '') ?></td>
+                            <td><?= ($product['deletedAt'] ?? null) !== null ? 'Retiré du catalogue' : 'Au catalogue' ?></td>
+                            <td>
+                                <?php if (($product['hasOrders'] ?? false) === true): ?>
+                                    <span class="subheading">Conservé : commande liée</span>
+                                <?php else: ?>
+                                    <form action="<?= $escape($baseUrl) ?>admin/produits/supprimer-definitivement" method="post">
+                                        <input type="hidden" name="csrf_token" value="<?= $escape($csrfToken) ?>">
+                                        <input type="hidden" name="product_id" value="<?= $escape($product['id'] ?? '') ?>">
+                                        <button class="button" type="submit">Supprimer définitivement</button>
+                                    </form>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            </tbody>
+        </table>
+    </div>
+</section>
 <?php require __DIR__ . '/../partials/footer.php'; ?>

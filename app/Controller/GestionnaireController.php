@@ -97,6 +97,32 @@ class GestionnaireController extends BaseController
         $this->app->redirect($this->config->baseUrl() . 'gestionnaire');
     }
 
+    public function deleteProduct(): void
+    {
+        $managerId = $this->requireUserId();
+        if ($managerId === null || !$this->requireValidCsrfToken()) {
+            return;
+        }
+
+        $productId = filter_var(
+            $this->app->request()->data->product_id ?? null,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+        if ($productId === false || $productId === null) {
+            $this->app->halt(400, 'Identifiant de produit invalide.');
+            return;
+        }
+
+        if (!(new ProduitModel($this->db))->softDelete((int) $productId)) {
+            $this->app->halt(404, 'Produit introuvable.');
+            return;
+        }
+
+        $this->session->set('manager_flash', 'Le produit a été retiré du catalogue.');
+        $this->app->redirect($this->config->baseUrl() . 'gestionnaire');
+    }
+
     public function validateOrder(): void
     {
         $managerId = $this->requireUserId();
@@ -174,6 +200,7 @@ class GestionnaireController extends BaseController
         $overview = (new CommandeModel($this->db))->managerOverview();
         $this->renderPage('shop/manager', 'gestionnaire', array_merge($overview, [
             'categories' => (new CategorieModel($this->db))->allForSelect(),
+            'products' => (new ProduitModel($this->db))->findAll(),
             'successMessage' => $successMessage,
             'errorMessage' => $errorMessage,
             'productForm' => $productForm,

@@ -115,7 +115,8 @@ class CommandeModel
 
             $itemsQuery = $this->db->prepare(
                 'SELECT detail_panier.id AS detail_id, detail_panier.produit_id,
-                    detail_panier.quantite, produit.prix, produit.stock, produit.actif
+                    detail_panier.quantite, produit.prix, produit.stock, produit.actif,
+                    produit.deleted_at
                  FROM detail_panier
                  INNER JOIN produit ON produit.id = detail_panier.produit_id
                  WHERE detail_panier.panier_id = :panier_id
@@ -131,6 +132,7 @@ class CommandeModel
             foreach ($items as $item) {
                 if (
                     (int) $item['actif'] !== 1
+                    || $item['deleted_at'] !== null
                     || (int) $item['quantite'] < 1
                     || (int) $item['quantite'] > (int) $item['stock']
                 ) {

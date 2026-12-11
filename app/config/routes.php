@@ -44,12 +44,14 @@ $router->group('', function (Router $router) use ($config) {
         $router->group('/gestionnaire', function (Router $router) {
             $router->get('', [GestionnaireController::class, 'index']);
             $router->post('/produits', [GestionnaireController::class, 'createProduct']);
+            $router->post('/produits/supprimer', [GestionnaireController::class, 'deleteProduct']);
             $router->post('/commandes/valider', [GestionnaireController::class, 'validateOrder']);
             $router->post('/commandes/expedier', [GestionnaireController::class, 'shipOrder']);
         }, [ManagerAccessMiddleware::class]);
 
         $router->group('/admin', function (Router $router) {
             $router->get('', [AdminController::class, 'index']);
+            $router->post('/produits/supprimer-definitivement', [AdminController::class, 'deleteProductPermanently']);
         }, [AdminAccessMiddleware::class]);
     }
 }, [SecurityHeadersMiddleware::class]);

@@ -68,6 +68,71 @@ class ModelsTest extends DatabaseTestCase
         ]], (new ProduitModel($db))->activeForCatalogue());
     }
 
+    public function testSoftDeletingProductHidesItAndRemovesCartLines(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'utilisateur');
+        $this->seedProduct($db, 1, 'Pendule', 25.0, 2);
+        $panier = new PanierModel($db);
+        $panier->addProduct(1, 1);
+
+        $products = new ProduitModel($db);
+        $this->assertTrue($products->softDelete(1));
+        $this->assertFalse($products->softDelete(1));
+        $this->assertFalse($products->findById(1));
+        $this->assertSame([], $products->activeForCatalogue());
+        $this->assertSame([], $products->findAll());
+        $this->assertSame(0, $panier->pageDataForUser(1)['itemCount']);
+        $this->assertNotNull(
+            $this->statement($db, 'SELECT deleted_at FROM produit WHERE id = 1')->fetchColumn()
+        );
+        $this->assertSame(0, (int) $this->statement($db, 'SELECT COUNT(*) FROM detail_panier')->fetchColumn());
+
+        try {
+            $panier->addProduct(1, 1);
+            $this->fail('A deleted product must not be added to a cart.');
+        } catch (DomainException $e) {
+            $this->assertSame('Cet article n’est plus disponible.', $e->getMessage());
+        }
+    }
+
+    public function testHardDeletingProductPreservesOrderHistory(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'utilisateur');
+        $this->seedProduct($db, 1, 'Pendule', 25.0, 2);
+        $db->exec(
+            "INSERT INTO adresse (id, user_id, rue, ville, code_postal, pays)
+             VALUES (1, 1, 'Rue Test', 'Paris', '75001', 'France')"
+        );
+        $db->exec(
+            "INSERT INTO commande (id, user_id, adresse_id, total, statut)
+             VALUES (1, 1, 1, 25, 'En attente')"
+        );
+        $db->exec(
+            'INSERT INTO detail_commande (commande_id, produit_id, quantite, prix_unitaire)
+             VALUES (1, 1, 1, 25)'
+        );
+
+        $products = new ProduitModel($db);
+        $this->assertTrue($products->softDelete(1));
+        $archivedProduct = $products->findAllForAdmin()[0];
+        $this->assertSame(1, $archivedProduct['id']);
+        $this->assertNotNull($archivedProduct['deletedAt']);
+        $this->assertTrue($archivedProduct['hasOrders']);
+
+        try {
+            $products->hardDelete(1);
+            $this->fail('A product referenced by an order must not be hard-deleted.');
+        } catch (DomainException $e) {
+            $this->assertSame(
+                'Ce produit figure dans une commande et doit être conservé pour l’historique.',
+                $e->getMessage()
+            );
+        }
+        $this->assertSame(1, (int) $this->statement($db, 'SELECT COUNT(*) FROM produit')->fetchColumn());
+    }
+
     public function testPanierModelEnforcesStockAndReturnsUserSummary(): void
     {
         $db = $this->createDatabase();

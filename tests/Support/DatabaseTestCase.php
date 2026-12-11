@@ -61,6 +61,7 @@ abstract class DatabaseTestCase extends TestCase
                 actif BOOLEAN NOT NULL DEFAULT 1,
                 created_by INTEGER NOT NULL,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                deleted_at DATETIME,
                 FOREIGN KEY (categorie_id) REFERENCES categorie(id),
                 FOREIGN KEY (created_by) REFERENCES users(id)
             );

@@ -73,6 +73,14 @@ class ShopControllersTest extends DatabaseTestCase
             ['shop/catalogue', 'shop/panier', 'shop/manager', 'shop/admin'],
             array_keys($rendered)
         );
+        $this->assertSame(
+            [['label' => 'Accueil', 'url' => null]],
+            $rendered['shop/catalogue']['breadcrumbs']
+        );
+        $this->assertSame([
+            ['label' => 'Accueil', 'url' => '/catalogue'],
+            ['label' => 'Administration', 'url' => null],
+        ], $rendered['shop/admin']['breadcrumbs']);
         $this->assertSame([], $rendered['shop/catalogue']['products']);
         $this->assertSame([
             'panierId' => null,
@@ -178,6 +186,58 @@ class ShopControllersTest extends DatabaseTestCase
         ], $product);
     }
 
+    public function testGestionnaireControllerSoftDeletesProductAfterCsrfValidation(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'gestionnaire');
+        $this->seedProduct($db, 1, 'Pendule', 25.0, 2);
+        $request = new \stdClass();
+        $request->data = (object) ['csrf_token' => 'valid-token', 'product_id' => '1'];
+        $app = $this->createApp($request);
+        $app->expects($this->once())->method('redirect')->with('/gestionnaire');
+        $session = $this->createSession('gestionnaire');
+        $session->expects($this->once())->method('set')->with(
+            'manager_flash',
+            'Le produit a été retiré du catalogue.'
+        );
+
+        (new GestionnaireController(
+            $app,
+            new Config(['app' => ['base_url' => '/']]),
+            $session,
+            $db
+        ))->deleteProduct();
+
+        $this->assertNotNull(
+            $this->statement($db, 'SELECT deleted_at FROM produit WHERE id = 1')->fetchColumn()
+        );
+    }
+
+    public function testAdminControllerPermanentlyDeletesUnreferencedProduct(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'admin');
+        $this->seedProduct($db, 1, 'Pendule', 25.0, 2);
+        $request = new \stdClass();
+        $request->data = (object) ['csrf_token' => 'valid-token', 'product_id' => '1'];
+        $app = $this->createApp($request);
+        $app->expects($this->once())->method('redirect')->with('/admin');
+        $session = $this->createSession('admin');
+        $session->expects($this->once())->method('set')->with(
+            'admin_flash',
+            'Le produit a été supprimé définitivement.'
+        );
+
+        (new AdminController(
+            $app,
+            new Config(['app' => ['base_url' => '/']]),
+            $session,
+            $db
+        ))->deleteProductPermanently();
+
+        $this->assertSame(0, (int) $this->statement($db, 'SELECT COUNT(*) FROM produit')->fetchColumn());
+    }
+
     /**
      * @return Engine&MockObject
      */
@@ -191,15 +251,18 @@ class ShopControllersTest extends DatabaseTestCase
         return $app;
     }
 
-    private function createSession(): Session
+    /**
+     * @return Session&MockObject
+     */
+    private function createSession(string $role = 'utilisateur'): Session
     {
         $session = $this->getMockBuilder(Session::class)
             ->disableOriginalConstructor()
             ->onlyMethods(['get', 'set', 'delete'])
             ->getMock();
-        $session->method('get')->willReturnCallback(static function (string $key) {
+        $session->method('get')->willReturnCallback(static function (string $key) use ($role) {
             if ($key === 'auth_user') {
-                return ['id' => 1, 'name' => 'Compte test', 'role' => 'utilisateur'];
+                return ['id' => 1, 'name' => 'Compte test', 'role' => $role];
             }
             if ($key === 'csrf_token') {
                 return 'valid-token';
