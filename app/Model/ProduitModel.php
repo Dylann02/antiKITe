@@ -56,11 +56,58 @@ class ProduitModel
     }
 
     /**
+     * @return array{id:int,name:string,description:?string,image:?string,urlimage:?string,price:float,stock:int,epoque:?string,etat:?string,category:string}|null
+     */
+    public function findActiveById(int $id): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT produit.id, produit.nom, produit.description, produit.image, produit.urlimage,
+                produit.prix, produit.stock, produit.epoque, produit.etat, categorie.libelle AS category
+             FROM produit
+             INNER JOIN categorie ON categorie.id = produit.categorie_id
+             WHERE produit.id = :id AND produit.actif = 1'
+        );
+        $stmt->execute(['id' => $id]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if ($row === false) {
+            return null;
+        }
+
+        return [
+            'id' => (int) $row['id'],
+            'name' => (string) $row['nom'],
+            'description' => $row['description'] !== null ? (string) $row['description'] : null,
+            'image' => $row['image'] !== null ? (string) $row['image'] : null,
+            'urlimage' => self::localImagePath(
+                $row['urlimage'] !== null ? (string) $row['urlimage'] : null
+            ),
+            'price' => (float) $row['prix'],
+            'stock' => (int) $row['stock'],
+            'epoque' => $row['epoque'] !== null ? (string) $row['epoque'] : null,
+            'etat' => $row['etat'] !== null ? (string) $row['etat'] : null,
+            'category' => (string) $row['category'],
+        ];
+    }
+
+    /**
      * @return array<string,mixed>|false
      */
     public function findById(int $id)
     {
         $stmt = $this->db->prepare('SELECT * FROM produit WHERE id = :id');
+        $stmt->execute(['id' => $id]);
+        return $stmt->fetch(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * @return array<string,mixed>|false
+     */
+    public function findForManager(int $id)
+    {
+        $stmt = $this->db->prepare(
+            'SELECT id, nom, description, urlimage, prix, stock, epoque, etat, categorie_id
+             FROM produit WHERE id = :id AND actif = 1'
+        );
         $stmt->execute(['id' => $id]);
         return $stmt->fetch(PDO::FETCH_ASSOC);
     }
@@ -105,6 +152,79 @@ class ProduitModel
             'categorie_id' => $categoryId,
             'created_by' => $managerId,
         ]);
+    }
+
+    public function updateForManager(
+        int $productId,
+        string $name,
+        int $categoryId,
+        ?string $era,
+        ?string $condition,
+        float $price,
+        int $stock,
+        ?string $description,
+        ?string $imagePath
+    ): bool {
+        $stmt = $this->db->prepare(
+            'UPDATE produit SET nom = :nom, description = :description,
+                urlimage = COALESCE(:urlimage, urlimage), prix = :prix, stock = :stock,
+                epoque = :epoque, etat = :etat, categorie_id = :categorie_id
+             WHERE id = :id AND actif = 1'
+        );
+        $stmt->execute([
+            'id' => $productId,
+            'nom' => $name,
+            'description' => $description,
+            'urlimage' => $imagePath,
+            'prix' => $price,
+            'stock' => $stock,
+            'epoque' => $era,
+            'etat' => $condition,
+            'categorie_id' => $categoryId,
+        ]);
+
+        return $stmt->rowCount() > 0;
+    }
+
+    /**
+     * @return 'deleted'|'archived'|false
+     */
+    public function deleteForManager(int $productId)
+    {
+        $this->db->beginTransaction();
+        try {
+            $exists = $this->db->prepare('SELECT id FROM produit WHERE id = :id AND actif = 1');
+            $exists->execute(['id' => $productId]);
+            if ($exists->fetchColumn() === false) {
+                $this->db->commit();
+                return false;
+            }
+
+            $removeFromBaskets = $this->db->prepare('DELETE FROM detail_panier WHERE produit_id = :id');
+            $removeFromBaskets->execute(['id' => $productId]);
+
+            $orderLines = $this->db->prepare(
+                'SELECT COUNT(*) FROM detail_commande WHERE produit_id = :id'
+            );
+            $orderLines->execute(['id' => $productId]);
+            if ((int) $orderLines->fetchColumn() > 0) {
+                $archive = $this->db->prepare('UPDATE produit SET actif = 0 WHERE id = :id');
+                $archive->execute(['id' => $productId]);
+                $this->db->commit();
+                return 'archived';
+            }
+
+            $delete = $this->db->prepare('DELETE FROM produit WHERE id = :id');
+            $delete->execute(['id' => $productId]);
+            $this->db->commit();
+
+            return 'deleted';
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
     }
 
     public static function localImagePath(?string $path): ?string

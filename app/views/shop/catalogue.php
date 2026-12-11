@@ -1,5 +1,6 @@
 <?php
 /** @var string $baseUrl */
+/** @var string $cspNonce */
 /** @var \Closure(string): string $escape */
 /** @var string $csrfToken */
 /** @var mixed $authUser */
@@ -18,6 +19,10 @@ require __DIR__ . '/../partials/header.php';
     </div>
 </section>
 
+<?php if (is_string($successMessage ?? null) && $successMessage !== ''): ?>
+    <p class="manager-feedback manager-feedback-success" role="status"><?= $escape($successMessage) ?></p>
+<?php endif; ?>
+
 <section class="product-grid" aria-label="Antiquités disponibles">
     <?php if ($products === []): ?>
         <p class="subheading">Aucun article n’est actuellement disponible.</p>
@@ -28,15 +33,17 @@ require __DIR__ . '/../partials/header.php';
                     <span class="product-code">#ANT-<?= $product['id'] ?></span>
                     <span class="stock">Stock <?= $product['stock'] ?></span>
                 </div>
-                <div class="product-art">
+                <a class="product-detail-link" href="<?= $escape($baseUrl . 'catalogue/produit?id=' . $product['id']) ?>" aria-label="Voir les détails de <?= $escape($product['name']) ?>">
+                    <div class="product-art">
                     <?php if ($product['urlimage'] !== null): ?>
                         <img class="product-image" src="<?= $escape($baseUrl . $product['urlimage']) ?>" alt="<?= $escape($product['name']) ?>" loading="lazy">
                     <?php else: ?>
                         <span aria-hidden="true">🏺</span>
                     <?php endif; ?>
-                </div>
+                    </div>
+                </a>
                 <div class="product-card-body">
-                    <h2><?= $escape($product['name']) ?></h2>
+                    <h2><a class="product-title-link" href="<?= $escape($baseUrl . 'catalogue/produit?id=' . $product['id']) ?>"><?= $escape($product['name']) ?></a></h2>
                     <p>
                         <?= $escape($product['category']) ?>
                         <?php if ($product['epoque'] !== null && $product['epoque'] !== ''): ?>
@@ -61,9 +68,34 @@ require __DIR__ . '/../partials/header.php';
                             </button>
                         </form>
                     <?php endif; ?>
+                    <?php if (is_array($authUser) && ($authUser['role'] ?? null) === 'gestionnaire'): ?>
+                        <div class="manager-product-actions" aria-label="Gestion du produit">
+                            <a class="icon-button" href="<?= $escape($baseUrl . 'gestionnaire?modifier=' . $product['id']) ?>"
+                               aria-label="Modifier <?= $escape($product['name']) ?>" title="Modifier le produit">
+                                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/>
+                                </svg>
+                            </a>
+                            <form action="<?= $escape($baseUrl . 'gestionnaire/produits/supprimer') ?>" method="post"
+                                  data-confirm="Voulez-vous vraiment supprimer ce produit ?">
+                                <input type="hidden" name="csrf_token" value="<?= $escape($csrfToken) ?>">
+                                <input type="hidden" name="product_id" value="<?= $product['id'] ?>">
+                                <button class="icon-button icon-button-danger" type="submit"
+                                        aria-label="Supprimer <?= $escape($product['name']) ?>" title="Supprimer le produit">
+                                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/>
+                                        <path d="M10 11v5M14 11v5"/>
+                                    </svg>
+                                </button>
+                            </form>
+                        </div>
+                    <?php endif; ?>
                 </div>
             </article>
         <?php endforeach; ?>
     <?php endif; ?>
 </section>
+<?php if (is_array($authUser) && ($authUser['role'] ?? null) === 'gestionnaire'): ?>
+    <script nonce="<?= $escape($cspNonce ?? '') ?>" src="<?= $escape($baseUrl . 'assets/js/confirm-delete.js') ?>" defer></script>
+<?php endif; ?>
 <?php require __DIR__ . '/../partials/footer.php'; ?>

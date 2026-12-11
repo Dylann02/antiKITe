@@ -6,6 +6,7 @@ $escape = static function ($value): string {
     return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 };
 $productForm = is_array($productForm ?? null) ? $productForm : [];
+$editingProductId = isset($editingProductId) && is_int($editingProductId) ? $editingProductId : null;
 $categories = is_array($categories ?? null) ? $categories : [];
 $recentOrders = is_array($recentOrders ?? null) ? $recentOrders : [];
 require __DIR__ . '/../partials/header.php';
@@ -28,11 +29,17 @@ require __DIR__ . '/../partials/header.php';
 <div class="manager-layout">
     <section class="panel">
         <div class="panel-heading">
-            <div><p class="eyebrow">Table produit</p><h2>Ajouter une antiquité</h2></div>
+            <div>
+                <p class="eyebrow">Table produit</p>
+                <h2><?= $editingProductId === null ? 'Ajouter une antiquité' : 'Modifier une antiquité' ?></h2>
+            </div>
         </div>
         <div class="panel-body">
-            <form action="<?= $escape($baseUrl) ?>gestionnaire/produits" method="post" enctype="multipart/form-data">
+            <form action="<?= $escape($baseUrl . ($editingProductId === null ? 'gestionnaire/produits' : 'gestionnaire/produits/modifier')) ?>" method="post" enctype="multipart/form-data">
                 <input type="hidden" name="csrf_token" value="<?= $escape($csrfToken) ?>">
+                <?php if ($editingProductId !== null): ?>
+                    <input type="hidden" name="product_id" value="<?= $editingProductId ?>">
+                <?php endif; ?>
                 <div class="form-grid">
                     <div class="field field-wide">
                         <label for="product-name">Nom de l'objet</label>
@@ -93,8 +100,11 @@ require __DIR__ . '/../partials/header.php';
                     </div>
                     <div class="field field-wide">
                         <button class="button" type="submit" <?= $categories === [] ? 'disabled' : '' ?>>
-                            Enregistrer l'antiquité
+                            <?= $editingProductId === null ? 'Enregistrer l’antiquité' : 'Enregistrer les modifications' ?>
                         </button>
+                        <?php if ($editingProductId !== null): ?>
+                            <a class="button button-secondary" href="<?= $escape($baseUrl . 'gestionnaire') ?>">Annuler</a>
+                        <?php endif; ?>
                         <?php if ($categories === []): ?>
                             <small>Aucune catégorie n'est disponible. Ajoutez-en une avant de créer un produit.</small>
                         <?php endif; ?>

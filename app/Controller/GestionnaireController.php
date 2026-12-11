@@ -19,7 +19,37 @@ class GestionnaireController extends BaseController
             $this->session->delete('manager_flash');
         }
 
-        $this->renderManagerPage(is_string($successMessage) ? $successMessage : null, null, []);
+        $editingProductId = filter_var(
+            $this->app->request()->query->modifier ?? null,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+        $productForm = [];
+        $errorMessage = null;
+        if ($editingProductId !== false && $editingProductId !== null) {
+            $product = (new ProduitModel($this->db))->findForManager((int) $editingProductId);
+            if ($product === false) {
+                $editingProductId = null;
+                $errorMessage = 'Ce produit est introuvable ou n’est plus actif.';
+            } else {
+                $productForm = [
+                    'nom' => (string) $product['nom'],
+                    'categorie_id' => (string) $product['categorie_id'],
+                    'epoque' => (string) ($product['epoque'] ?? ''),
+                    'etat' => (string) ($product['etat'] ?? ''),
+                    'prix' => (string) $product['prix'],
+                    'stock' => (string) $product['stock'],
+                    'description' => (string) ($product['description'] ?? ''),
+                ];
+            }
+        }
+
+        $this->renderManagerPage(
+            is_string($successMessage) ? $successMessage : null,
+            $errorMessage,
+            $productForm,
+            $editingProductId === false ? null : $editingProductId
+        );
     }
 
     public function createProduct(): void
@@ -97,6 +127,120 @@ class GestionnaireController extends BaseController
         $this->app->redirect($this->config->baseUrl() . 'gestionnaire');
     }
 
+    public function updateProduct(): void
+    {
+        if ($this->requireUserId() === null || !$this->requireValidCsrfToken()) {
+            return;
+        }
+
+        $data = $this->app->request()->data;
+        $productId = filter_var(
+            $data->product_id ?? null,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+        if ($productId === false || $productId === null) {
+            $this->app->halt(400, 'Identifiant de produit invalide.');
+            return;
+        }
+
+        $formData = [
+            'nom' => $this->requestString($data->nom ?? null),
+            'categorie_id' => $this->requestString($data->categorie_id ?? null),
+            'epoque' => $this->requestString($data->epoque ?? null),
+            'etat' => $this->requestString($data->etat ?? null),
+            'prix' => $this->requestString($data->prix ?? null),
+            'stock' => $this->requestString($data->stock ?? null),
+            'description' => $this->requestString($data->description ?? null),
+        ];
+        $categoryId = filter_var(
+            $formData['categorie_id'],
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+        $price = filter_var($formData['prix'], FILTER_VALIDATE_FLOAT);
+        $stock = filter_var(
+            $formData['stock'],
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 0]]
+        );
+
+        if (
+            $formData['nom'] === ''
+            || $categoryId === false
+            || $price === false
+            || $price <= 0
+            || $stock === false
+        ) {
+            $this->renderManagerPage(null, 'Vérifiez le nom, la catégorie, le prix et le stock du produit.', $formData, (int) $productId);
+            return;
+        }
+        if ((new CategorieModel($this->db))->findById((int) $categoryId) === false) {
+            $this->renderManagerPage(null, 'La catégorie sélectionnée est invalide.', $formData, (int) $productId);
+            return;
+        }
+        if ((new ProduitModel($this->db))->findForManager((int) $productId) === false) {
+            $this->app->halt(404, 'Produit introuvable.');
+            return;
+        }
+
+        try {
+            $imagePath = $this->storeProductImage();
+        } catch (DomainException $e) {
+            $this->renderManagerPage(null, $e->getMessage(), $formData, (int) $productId);
+            return;
+        } catch (\RuntimeException $e) {
+            $this->renderManagerPage(null, 'Impossible d’enregistrer l’image. Réessayez.', $formData, (int) $productId);
+            return;
+        }
+
+        (new ProduitModel($this->db))->updateForManager(
+            (int) $productId,
+            $formData['nom'],
+            (int) $categoryId,
+            $formData['epoque'] !== '' ? $formData['epoque'] : null,
+            $formData['etat'] !== '' ? $formData['etat'] : null,
+            (float) $price,
+            (int) $stock,
+            $formData['description'] !== '' ? $formData['description'] : null,
+            $imagePath
+        );
+
+        $this->session->set('catalogue_flash', 'Le produit a été modifié.');
+        $this->app->redirect($this->config->baseUrl() . 'catalogue');
+    }
+
+    public function deleteProduct(): void
+    {
+        if ($this->requireUserId() === null || !$this->requireValidCsrfToken()) {
+            return;
+        }
+
+        $productId = filter_var(
+            $this->app->request()->data->product_id ?? null,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+        if ($productId === false || $productId === null) {
+            $this->app->halt(400, 'Identifiant de produit invalide.');
+            return;
+        }
+
+        $result = (new ProduitModel($this->db))->deleteForManager((int) $productId);
+        if ($result === false) {
+            $this->app->halt(404, 'Produit introuvable.');
+            return;
+        }
+
+        $this->session->set(
+            'catalogue_flash',
+            $result === 'deleted'
+                ? 'Le produit a été supprimé.'
+                : 'Le produit a été retiré du catalogue; son historique de commande est conservé.'
+        );
+        $this->app->redirect($this->config->baseUrl() . 'catalogue');
+    }
+
     public function validateOrder(): void
     {
         $managerId = $this->requireUserId();
@@ -169,7 +313,8 @@ class GestionnaireController extends BaseController
     private function renderManagerPage(
         ?string $successMessage,
         ?string $errorMessage,
-        array $productForm
+        array $productForm,
+        ?int $editingProductId = null
     ): void {
         $overview = (new CommandeModel($this->db))->managerOverview();
         $this->renderPage('shop/manager', 'gestionnaire', array_merge($overview, [
@@ -177,6 +322,7 @@ class GestionnaireController extends BaseController
             'successMessage' => $successMessage,
             'errorMessage' => $errorMessage,
             'productForm' => $productForm,
+            'editingProductId' => $editingProductId,
         ]));
     }
 

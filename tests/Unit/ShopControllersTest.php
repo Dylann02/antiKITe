@@ -48,6 +48,31 @@ class ShopControllersTest extends DatabaseTestCase
         $controller->index();
     }
 
+    public function testCatalogueControllerRendersRequestedProductDetails(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'visiteur');
+        $this->seedProduct($db, 1, 'Pendule détaillée', 640.0, 2);
+        $request = new \stdClass();
+        $request->data = new Collection();
+        $request->query = new Collection(['id' => '1']);
+        $app = $this->createApp($request);
+        $app->expects($this->once())
+            ->method('render')
+            ->with('shop/product-detail', $this->callback(static function (array $data): bool {
+                return $data['product']['id'] === 1
+                    && $data['product']['name'] === 'Pendule détaillée'
+                    && $data['product']['category'] === 'Horlogerie';
+            }));
+
+        (new CatalogueController(
+            $app,
+            new Config(['app' => ['base_url' => '/']]),
+            $this->createSession(),
+            $db
+        ))->showProduct();
+    }
+
     public function testSplitControllersRenderTheirOwnPages(): void
     {
         $db = $this->createDatabase();
@@ -178,6 +203,100 @@ class ShopControllersTest extends DatabaseTestCase
         ], $product);
     }
 
+    public function testGestionnaireControllerLoadsProductIntoEditForm(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'gestionnaire');
+        $this->seedProduct($db, 1, 'Pendule à modifier', 125.5, 2);
+        $request = new \stdClass();
+        $request->data = new Collection();
+        $request->query = new Collection(['modifier' => '1']);
+        $app = $this->createApp($request);
+        $app->expects($this->once())
+            ->method('render')
+            ->with('shop/manager', $this->callback(static function (array $data): bool {
+                return $data['editingProductId'] === 1
+                    && $data['productForm']['nom'] === 'Pendule à modifier'
+                    && $data['productForm']['prix'] === '125.5'
+                    && $data['productForm']['stock'] === '2';
+            }));
+
+        (new GestionnaireController(
+            $app,
+            new Config(['app' => ['base_url' => '/']]),
+            $this->createSession(),
+            $db
+        ))->index();
+    }
+
+    public function testGestionnaireControllerUpdatesProductAfterCsrfValidation(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'gestionnaire');
+        $this->seedProduct($db, 1, 'Pendule', 50.0, 3);
+        $db->exec("INSERT INTO categorie (id, libelle) VALUES (2, 'Mobilier')");
+        $request = new Request();
+        $request->data = new Collection([
+            'csrf_token' => 'valid-token',
+            'product_id' => '1',
+            'nom' => 'Pendule restaurée',
+            'categorie_id' => '2',
+            'epoque' => 'XIXe',
+            'etat' => 'Bon état',
+            'prix' => '75.50',
+            'stock' => '2',
+            'description' => 'Mouvement révisé',
+        ]);
+        $request->files = new Collection();
+        $app = $this->createApp($request);
+        $app->expects($this->once())->method('redirect')->with('/catalogue');
+        $session = $this->createSession();
+        $session->expects($this->once())->method('set')->with('catalogue_flash', 'Le produit a été modifié.');
+
+        (new GestionnaireController(
+            $app,
+            new Config(['app' => ['base_url' => '/']]),
+            $session,
+            $db
+        ))->updateProduct();
+
+        $product = $this->statement(
+            $db,
+            'SELECT nom, categorie_id, epoque, etat, prix, stock, description FROM produit WHERE id = 1'
+        )->fetch(PDO::FETCH_ASSOC);
+        $this->assertSame([
+            'nom' => 'Pendule restaurée',
+            'categorie_id' => 2,
+            'epoque' => 'XIXe',
+            'etat' => 'Bon état',
+            'prix' => 75.5,
+            'stock' => 2,
+            'description' => 'Mouvement révisé',
+        ], $product);
+    }
+
+    public function testGestionnaireControllerDeletesProductAfterCsrfValidation(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'gestionnaire');
+        $this->seedProduct($db, 1, 'Pendule', 50.0, 3);
+        $request = new \stdClass();
+        $request->data = new Collection(['csrf_token' => 'valid-token', 'product_id' => '1']);
+        $app = $this->createApp($request);
+        $app->expects($this->once())->method('redirect')->with('/catalogue');
+        $session = $this->createSession();
+        $session->expects($this->once())->method('set')->with('catalogue_flash', 'Le produit a été supprimé.');
+
+        (new GestionnaireController(
+            $app,
+            new Config(['app' => ['base_url' => '/']]),
+            $session,
+            $db
+        ))->deleteProduct();
+
+        $this->assertSame(0, (int) $this->statement($db, 'SELECT COUNT(*) FROM produit')->fetchColumn());
+    }
+
     /**
      * @return Engine&MockObject
      */
@@ -191,6 +310,9 @@ class ShopControllersTest extends DatabaseTestCase
         return $app;
     }
 
+    /**
+     * @return Session&MockObject
+     */
     private function createSession(): Session
     {
         $session = $this->getMockBuilder(Session::class)

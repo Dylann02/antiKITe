@@ -30,6 +30,7 @@ $router->group('', function (Router $router) use ($config) {
 
         $router->group('/catalogue', function (Router $router) {
             $router->get('', [CatalogueController::class, 'index']);
+            $router->get('/produit', [CatalogueController::class, 'showProduct']);
         }, [AuthMiddleware::class]);
 
         $router->group('/panier', function (Router $router) {
@@ -44,6 +45,8 @@ $router->group('', function (Router $router) use ($config) {
         $router->group('/gestionnaire', function (Router $router) {
             $router->get('', [GestionnaireController::class, 'index']);
             $router->post('/produits', [GestionnaireController::class, 'createProduct']);
+            $router->post('/produits/modifier', [GestionnaireController::class, 'updateProduct']);
+            $router->post('/produits/supprimer', [GestionnaireController::class, 'deleteProduct']);
             $router->post('/commandes/valider', [GestionnaireController::class, 'validateOrder']);
             $router->post('/commandes/expedier', [GestionnaireController::class, 'shipOrder']);
         }, [ManagerAccessMiddleware::class]);

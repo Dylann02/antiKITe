@@ -68,6 +68,95 @@ class ModelsTest extends DatabaseTestCase
         ]], (new ProduitModel($db))->activeForCatalogue());
     }
 
+    public function testProductModelLoadsDetailsOnlyForActiveProducts(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'gestionnaire');
+        $this->seedProduct($db, 1, 'Pendule détaillée', 640.0, 2);
+        $db->exec("UPDATE produit SET description = 'Mouvement révisé', epoque = 'XIXe', etat = 'Bon état' WHERE id = 1");
+        $db->exec("INSERT INTO produit (id, nom, prix, stock, categorie_id, actif, created_by) VALUES (2, 'Archivée', 10, 0, 1, 0, 1)");
+
+        $product = (new ProduitModel($db))->findActiveById(1);
+
+        $this->assertIsArray($product);
+        $this->assertSame('Pendule détaillée', $product['name']);
+        $this->assertSame('Mouvement révisé', $product['description']);
+        $this->assertSame('XIXe', $product['epoque']);
+        $this->assertSame('Horlogerie', $product['category']);
+        $this->assertNull((new ProduitModel($db))->findActiveById(2));
+        $this->assertNull((new ProduitModel($db))->findActiveById(999));
+    }
+
+    public function testProductModelUpdatesProductAndKeepsExistingImageWhenNoReplacementIsProvided(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'gestionnaire');
+        $this->seedProduct($db, 1, 'Pendule', 50.0, 3);
+        $db->exec("UPDATE produit SET urlimage = 'assets/images/products/original.jpg' WHERE id = 1");
+        $db->exec("INSERT INTO categorie (id, libelle) VALUES (2, 'Mobilier')");
+
+        $updated = (new ProduitModel($db))->updateForManager(
+            1,
+            'Pendule restaurée',
+            2,
+            'XIXe',
+            'Bon état',
+            75.5,
+            2,
+            'Mouvement révisé',
+            null
+        );
+
+        $this->assertTrue($updated);
+        $product = $this->statement(
+            $db,
+            'SELECT nom, categorie_id, epoque, etat, prix, stock, description, urlimage FROM produit WHERE id = 1'
+        )->fetch(PDO::FETCH_ASSOC);
+        $this->assertSame([
+            'nom' => 'Pendule restaurée',
+            'categorie_id' => 2,
+            'epoque' => 'XIXe',
+            'etat' => 'Bon état',
+            'prix' => 75.5,
+            'stock' => 2,
+            'description' => 'Mouvement révisé',
+            'urlimage' => 'assets/images/products/original.jpg',
+        ], $product);
+    }
+
+    public function testProductModelDeletesUnorderedProductAndRemovesItFromBaskets(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'utilisateur');
+        $this->seedUser($db, 2, 'gestionnaire');
+        $this->seedProduct($db, 1, 'Pendule', 50.0, 3);
+        $db->exec('INSERT INTO panier (id, user_id) VALUES (1, 1)');
+        $db->exec('INSERT INTO detail_panier (panier_id, produit_id, quantite) VALUES (1, 1, 1)');
+
+        $result = (new ProduitModel($db))->deleteForManager(1);
+
+        $this->assertSame('deleted', $result);
+        $this->assertSame(0, (int) $this->statement($db, 'SELECT COUNT(*) FROM produit WHERE id = 1')->fetchColumn());
+        $this->assertSame(0, (int) $this->statement($db, 'SELECT COUNT(*) FROM detail_panier WHERE produit_id = 1')->fetchColumn());
+    }
+
+    public function testProductModelArchivesProductReferencedByOrderHistory(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'utilisateur');
+        $this->seedUser($db, 2, 'gestionnaire');
+        $this->seedProduct($db, 1, 'Pendule', 50.0, 3);
+        $db->exec("INSERT INTO adresse (id, user_id, rue, ville, code_postal, pays) VALUES (1, 1, 'Rue Test', 'Lyon', '69000', 'France')");
+        $db->exec("INSERT INTO commande (id, user_id, adresse_id, total, statut) VALUES (1, 1, 1, 135, 'Expédiée')");
+        $db->exec('INSERT INTO detail_commande (commande_id, produit_id, quantite, prix_unitaire) VALUES (1, 1, 1, 50)');
+
+        $result = (new ProduitModel($db))->deleteForManager(1);
+
+        $this->assertSame('archived', $result);
+        $this->assertSame(0, (int) $this->statement($db, 'SELECT actif FROM produit WHERE id = 1')->fetchColumn());
+        $this->assertSame(1, (int) $this->statement($db, 'SELECT COUNT(*) FROM detail_commande WHERE produit_id = 1')->fetchColumn());
+    }
+
     public function testPanierModelEnforcesStockAndReturnsUserSummary(): void
     {
         $db = $this->createDatabase();

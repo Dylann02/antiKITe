@@ -233,6 +233,7 @@ class PhpViewTest extends TestCase
         ];
         $data = [
             'baseUrl' => '/',
+            'cspNonce' => 'test-nonce',
             'authUser' => ['id' => 7, 'name' => 'Compte test', 'role' => 'utilisateur'],
             'csrfToken' => 'test-token',
             'currentPage' => 'catalogue',
@@ -244,9 +245,100 @@ class PhpViewTest extends TestCase
         $this->assertStringNotContainsString('<script>alert(1)</script>', $html);
         $this->assertStringContainsString('name="product_id" value="3"', $html);
         $this->assertStringContainsString('/panier/ajouter', $html);
+        $this->assertStringContainsString('/catalogue/produit?id=3', $html);
+
+        $data['authUser']['role'] = 'gestionnaire';
+        $html = $view->fetch('shop/catalogue', $data);
+        $this->assertStringContainsString('/gestionnaire?modifier=3', $html);
+        $this->assertStringContainsString('/gestionnaire/produits/supprimer', $html);
+        $this->assertStringContainsString('data-confirm="Voulez-vous vraiment supprimer ce produit ?"', $html);
+        $this->assertStringContainsString('<script nonce="test-nonce" src="/assets/js/confirm-delete.js" defer></script>', $html);
+        $this->assertStringNotContainsString('/panier/ajouter', $html);
 
         $data['authUser']['role'] = 'visiteur';
         $html = $view->fetch('shop/catalogue', $data);
         $this->assertStringNotContainsString('/panier/ajouter', $html);
+        $this->assertStringNotContainsString('/gestionnaire/produits/supprimer', $html);
+        $this->assertStringNotContainsString('/gestionnaire?modifier=3', $html);
+    }
+
+    public function testProductDetailActionsAreLimitedByRole(): void
+    {
+        $view = new View(dirname(__DIR__, 2) . '/app/views');
+        $view->extension = '.php';
+        $view->restrictToPath = true;
+        $product = [
+            'id' => 3,
+            'name' => 'Pendule ancienne',
+            'description' => 'Mouvement restauré',
+            'image' => null,
+            'urlimage' => null,
+            'price' => 640.0,
+            'stock' => 2,
+            'epoque' => '1925',
+            'etat' => 'Bon état',
+            'category' => 'Horlogerie',
+        ];
+        foreach (['utilisateur', 'gestionnaire', 'visiteur', 'admin'] as $role) {
+            $html = $view->fetch('shop/product-detail', [
+                'baseUrl' => '/',
+                'cspNonce' => 'test-nonce',
+                'authUser' => ['id' => 7, 'name' => 'Compte test', 'role' => $role],
+                'csrfToken' => 'test-token',
+                'currentPage' => 'catalogue',
+                'product' => $product,
+            ]);
+
+            $this->assertStringContainsString('Pendule ancienne', $html);
+            $this->assertStringContainsString('Mouvement restauré', $html);
+            if ($role === 'utilisateur') {
+                $this->assertStringContainsString('Ajouter à mon panier', $html);
+                $this->assertStringContainsString('/panier/ajouter', $html);
+                $this->assertStringNotContainsString('/gestionnaire/produits/supprimer', $html);
+            } elseif ($role === 'gestionnaire') {
+                $this->assertStringContainsString('/gestionnaire?modifier=3', $html);
+                $this->assertStringContainsString('/gestionnaire/produits/supprimer', $html);
+                $this->assertStringContainsString('Voulez-vous vraiment supprimer ce produit ?', $html);
+            } else {
+                $this->assertStringNotContainsString('/panier/ajouter', $html);
+                $this->assertStringNotContainsString('/gestionnaire?modifier=3', $html);
+                $this->assertStringNotContainsString('/gestionnaire/produits/supprimer', $html);
+            }
+        }
+    }
+
+    public function testManagerViewUsesProductEditActionWhenEditing(): void
+    {
+        $view = new View(dirname(__DIR__, 2) . '/app/views');
+        $view->extension = '.php';
+        $view->restrictToPath = true;
+
+        $html = $view->fetch('shop/manager', [
+            'baseUrl' => '/',
+            'authUser' => ['id' => 7, 'name' => 'Gestionnaire', 'role' => 'gestionnaire'],
+            'csrfToken' => 'test-token',
+            'currentPage' => 'gestionnaire',
+            'productForm' => [
+                'nom' => 'Pendule ancienne',
+                'categorie_id' => '1',
+                'epoque' => '',
+                'etat' => '',
+                'prix' => '125.50',
+                'stock' => '2',
+                'description' => '',
+            ],
+            'editingProductId' => 12,
+            'categories' => [['id' => 1, 'libelle' => 'Horlogerie']],
+            'recentOrders' => [],
+            'pendingCount' => 0,
+            'validatedCount' => 0,
+            'shippedCount' => 0,
+        ]);
+
+        $this->assertStringContainsString('Modifier une antiquité', $html);
+        $this->assertStringContainsString('action="/gestionnaire/produits/modifier"', $html);
+        $this->assertStringContainsString('name="product_id" value="12"', $html);
+        $this->assertStringContainsString('value="Pendule ancienne"', $html);
+        $this->assertStringContainsString('Enregistrer les modifications', $html);
     }
 }

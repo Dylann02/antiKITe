@@ -41,6 +41,7 @@ abstract class BaseController
             'baseUrl' => $this->config->baseUrl(),
             'authUser' => $this->session->get('auth_user'),
             'csrfToken' => is_string($csrfToken) ? $csrfToken : '',
+            'cspNonce' => (string) $this->app->get('csp_nonce'),
             'currentPage' => $currentPage,
         ], $pageData));
     }
