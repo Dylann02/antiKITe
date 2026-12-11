@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Model;
 
 use PDO;
+use PDOException;
 use RuntimeException;
 
 class UserModel
@@ -42,6 +43,43 @@ class UserModel
             'email' => (string) $user['email'],
             'role' => (string) $user['libelle'],
         ];
+    }
+
+    public function createForRegistration(string $firstName, string $lastName, string $email, string $password): bool
+    {
+        $roleQuery = $this->db->prepare('SELECT id FROM role WHERE libelle = :role LIMIT 1');
+        $roleQuery->execute(['role' => 'utilisateur']);
+        $roleId = $roleQuery->fetchColumn();
+        if ($roleId === false) {
+            throw new RuntimeException('Le rôle utilisateur est introuvable.');
+        }
+
+        $existingUser = $this->db->prepare('SELECT 1 FROM users WHERE LOWER(email) = :email LIMIT 1');
+        $existingUser->execute(['email' => strtolower($email)]);
+        if ($existingUser->fetchColumn() !== false) {
+            return false;
+        }
+
+        $stmt = $this->db->prepare(
+            'INSERT INTO users (nom, prenom, email, password_hash, role_id)
+             VALUES (:last_name, :first_name, :email, :password_hash, :role_id)'
+        );
+        try {
+            $stmt->execute([
+                'last_name' => $lastName,
+                'first_name' => $firstName,
+                'email' => strtolower($email),
+                'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+                'role_id' => (int) $roleId,
+            ]);
+        } catch (PDOException $e) {
+            if ($e->getCode() === '23000' || (int) ($e->errorInfo[1] ?? 0) === 19) {
+                return false;
+            }
+            throw $e;
+        }
+
+        return true;
     }
 
     /**

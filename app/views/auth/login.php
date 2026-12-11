@@ -57,6 +57,8 @@ $escape = static function (string $value): string {
             <button type="submit">Se connecter</button>
         </form>
 
+        <p class="login-register-link">Pas encore de compte ? <a href="<?= $escape($baseUrl . 'inscription') ?>">Créer un compte utilisateur</a></p>
+
         <?php if (is_array($authUser)): ?>
             <form class="login-logout" action="<?= $escape($baseUrl . 'logout') ?>" method="post">
                 <input type="hidden" name="csrf_token" value="<?= $escape($csrfToken) ?>">

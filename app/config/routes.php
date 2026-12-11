@@ -25,7 +25,9 @@ $router->group('', function (Router $router) use ($config) {
     if (DatabaseFactory::isEnabled($config)) {
         $router->get('/', [AuthController::class, 'showLogin']);
         $router->get('/login', [AuthController::class, 'showLogin']);
+        $router->get('/inscription', [AuthController::class, 'showRegistration']);
         $router->post('/login', [AuthController::class, 'login']);
+        $router->post('/inscription', [AuthController::class, 'register']);
         $router->post('/logout', [AuthController::class, 'logout']);
 
         $router->group('/catalogue', function (Router $router) {

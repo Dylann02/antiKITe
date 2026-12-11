@@ -241,6 +241,8 @@
         .login-main h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: -0.04em; }
         .login-main > p:not(.login-brand) { margin: 0 0 22px; color: var(--secondary); }
         .login-form p { margin: 0 0 16px; }
+        .login-register-link { margin: 16px 0 0; color: var(--secondary); font-size: 11px; }
+        .login-register-link a { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
         .login-form label { display: inline-block; margin-bottom: 6px; font-size: 12px; font-weight: 600; }
         .login-form input { width: 100%; min-height: 42px; padding: 9px 11px; border: 1px solid var(--outline); background: #fff; }
         .login-form input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }

@@ -68,6 +68,30 @@ class ModelsTest extends DatabaseTestCase
         ]], (new ProduitModel($db))->activeForCatalogue());
     }
 
+    public function testUserModelRegistersWithUserRoleAndHashedPassword(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'admin');
+        $this->seedUser($db, 2, 'utilisateur');
+        $users = new UserModel($db);
+
+        $this->assertTrue($users->createForRegistration('Nina', 'Martin', 'Nina@Example.test', 'secret123'));
+        $this->assertFalse($users->createForRegistration('Nina', 'Martin', 'nina@example.test', 'secret123'));
+
+        $registered = $this->statement(
+            $db,
+            "SELECT users.nom, users.prenom, users.email, users.password_hash, role.libelle
+             FROM users INNER JOIN role ON role.id = users.role_id WHERE LOWER(users.email) = 'nina@example.test'"
+        )->fetch(PDO::FETCH_ASSOC);
+        $this->assertIsArray($registered);
+        $this->assertSame('Nina', $registered['prenom']);
+        $this->assertSame('Martin', $registered['nom']);
+        $this->assertSame('nina@example.test', $registered['email']);
+        $this->assertSame('utilisateur', $registered['libelle']);
+        $this->assertNotSame('secret123', $registered['password_hash']);
+        $this->assertTrue(password_verify('secret123', $registered['password_hash']));
+    }
+
     public function testProductModelLoadsDetailsOnlyForActiveProducts(): void
     {
         $db = $this->createDatabase();

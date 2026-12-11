@@ -40,6 +40,67 @@ class AuthController
         $this->renderLogin(null, '');
     }
 
+    public function showRegistration(): void
+    {
+        $this->renderRegistration(null, ['prenom' => '', 'nom' => '', 'email' => '']);
+    }
+
+    public function register(): void
+    {
+        $data = $this->app->request()->data;
+        $firstName = $this->formString($data->prenom ?? null);
+        $lastName = $this->formString($data->nom ?? null);
+        $email = strtolower($this->formString($data->email ?? null));
+        $password = is_string($data->password ?? null) ? $data->password : '';
+        $passwordConfirmation = is_string($data->password_confirmation ?? null)
+            ? $data->password_confirmation
+            : '';
+        $csrfToken = is_string($data->csrf_token ?? null) ? $data->csrf_token : '';
+        $formData = ['prenom' => $firstName, 'nom' => $lastName, 'email' => $email];
+
+        if (!$this->hasValidCsrfToken($csrfToken)) {
+            $this->app->halt(400, 'Jeton de sécurité invalide.');
+            return;
+        }
+
+        if (
+            $firstName === ''
+            || $lastName === ''
+            || strlen($firstName) > 100
+            || strlen($lastName) > 100
+            || filter_var($email, FILTER_VALIDATE_EMAIL) === false
+            || strlen($email) > 254
+        ) {
+            $this->renderRegistration('Vérifiez votre prénom, votre nom et votre adresse email.', $formData);
+            return;
+        }
+        if (strlen($password) < 8) {
+            $this->renderRegistration('Le mot de passe doit contenir au moins 8 caractères.', $formData);
+            return;
+        }
+        if (!hash_equals($password, $passwordConfirmation)) {
+            $this->renderRegistration('Les mots de passe ne correspondent pas.', $formData);
+            return;
+        }
+
+        $users = new UserModel($this->db);
+        if (!$users->createForRegistration($firstName, $lastName, $email, $password)) {
+            $this->renderRegistration('Cette adresse email est déjà utilisée.', $formData);
+            return;
+        }
+
+        $user = $users->authenticate($email, $password);
+        if ($user === null) {
+            $this->app->halt(500, 'Impossible de finaliser la création du compte.');
+            return;
+        }
+
+        $this->session->regenerate(true);
+        $this->session->set('auth_user', $user);
+        $this->session->set('csrf_token', bin2hex(random_bytes(32)));
+        $this->app->redirect($this->config->baseUrl() . 'panier');
+    }
+
     public function login(): void
     {
         $data = $this->app->request()->data;
@@ -109,5 +170,28 @@ class AuthController
             'email' => $email,
             'showDemoCredentials' => $this->config->env() === 'development' && $this->config->isDebug(),
         ]);
+    }
+
+    /**
+     * @param array{prenom:string,nom:string,email:string} $formData
+     */
+    private function renderRegistration(?string $error, array $formData): void
+    {
+        $csrfToken = $this->session->get('csrf_token');
+        $this->app->render('auth/register', [
+            'baseUrl' => $this->config->baseUrl(),
+            'authUser' => $this->session->get('auth_user'),
+            'csrfToken' => is_string($csrfToken) ? $csrfToken : '',
+            'error' => $error,
+            'formData' => $formData,
+        ]);
+    }
+
+    /**
+     * @param mixed $value
+     */
+    private function formString($value): string
+    {
+        return is_scalar($value) ? trim((string) $value) : '';
     }
 }

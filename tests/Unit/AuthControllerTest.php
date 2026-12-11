@@ -11,6 +11,7 @@ use flight\Engine;
 use flight\Session;
 use flight\util\Collection;
 use PDO;
+use PDOStatement;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -81,6 +82,102 @@ class AuthControllerTest extends TestCase
 
         $controller = new AuthController($app, $session, $this->createDatabase(), $this->createConfig());
         $controller->login();
+    }
+
+    public function testRegistrationCreatesUserRoleSessionAndRedirectsToBasket(): void
+    {
+        $request = new \stdClass();
+        $request->data = new Collection([
+            'prenom' => 'Nina',
+            'nom' => 'Martin',
+            'email' => 'Nina@Example.test',
+            'password' => 'secret123',
+            'password_confirmation' => 'secret123',
+            'role' => 'admin',
+            'csrf_token' => 'valid-token',
+        ]);
+        $app = $this->createApp($request);
+        $session = $this->createMock(Session::class);
+        $session->expects($this->once())->method('get')->with('csrf_token')->willReturn('valid-token');
+        $session->expects($this->once())->method('regenerate')->with(true)->willReturnSelf();
+        $session->expects($this->exactly(2))
+            ->method('set')
+            ->willReturnCallback(function (string $key, $value) use ($session): Session {
+                if ($key === 'auth_user') {
+                    $this->assertSame('utilisateur', $value['role'] ?? null);
+                    $this->assertSame('nina@example.test', $value['email'] ?? null);
+                } elseif ($key !== 'csrf_token' || !is_string($value)) {
+                    $this->fail('Unexpected session value.');
+                }
+
+                return $session;
+            });
+        $app->expects($this->once())->method('redirect')->with('/panier');
+
+        $db = $this->createDatabase();
+        $controller = new AuthController($app, $session, $db, $this->createConfig());
+        $controller->register();
+
+        $user = (new \App\Model\UserModel($db))->authenticate('nina@example.test', 'secret123');
+        $this->assertNotNull($user);
+        $this->assertSame('utilisateur', $user['role']);
+    }
+
+    public function testRegistrationRejectsMismatchedPasswordsWithoutCreatingUser(): void
+    {
+        $request = new \stdClass();
+        $request->data = new Collection([
+            'prenom' => 'Nina',
+            'nom' => 'Martin',
+            'email' => 'nina@example.test',
+            'password' => 'secret123',
+            'password_confirmation' => 'different123',
+            'csrf_token' => 'valid-token',
+        ]);
+        $app = $this->createApp($request);
+        $app->expects($this->once())
+            ->method('render')
+            ->with('auth/register', $this->callback(static function (array $data): bool {
+                return $data['error'] === 'Les mots de passe ne correspondent pas.';
+            }));
+        $session = $this->createMock(Session::class);
+        $session->method('get')->willReturnCallback(static function (string $key) {
+            return $key === 'csrf_token' ? 'valid-token' : null;
+        });
+        $session->expects($this->never())->method('regenerate');
+        $db = $this->createDatabase();
+
+        (new AuthController($app, $session, $db, $this->createConfig()))->register();
+
+        $count = $db->query('SELECT COUNT(*) FROM users');
+        $this->assertInstanceOf(PDOStatement::class, $count);
+        $this->assertSame(1, (int) $count->fetchColumn());
+    }
+
+    public function testRegistrationRejectsInvalidCsrfToken(): void
+    {
+        $request = new \stdClass();
+        $request->data = new Collection([
+            'prenom' => 'Nina',
+            'nom' => 'Martin',
+            'email' => 'nina@example.test',
+            'password' => 'secret123',
+            'password_confirmation' => 'secret123',
+            'csrf_token' => 'wrong-token',
+        ]);
+        $app = $this->createApp($request);
+        $app->expects($this->once())->method('halt')->with(400, 'Jeton de sécurité invalide.');
+        $app->expects($this->never())->method('render');
+        $session = $this->createMock(Session::class);
+        $session->expects($this->once())->method('get')->with('csrf_token')->willReturn('valid-token');
+        $session->expects($this->never())->method('regenerate');
+        $db = $this->createDatabase();
+
+        (new AuthController($app, $session, $db, $this->createConfig()))->register();
+
+        $count = $db->query('SELECT COUNT(*) FROM users');
+        $this->assertInstanceOf(PDOStatement::class, $count);
+        $this->assertSame(1, (int) $count->fetchColumn());
     }
 
     public function testLogoutRegeneratesSessionAndRedirectsToLogin(): void
@@ -186,6 +283,7 @@ class AuthControllerTest extends TestCase
             )'
         );
         $db->runQuery('INSERT INTO role (id, libelle) VALUES (?, ?)', [1, $role]);
+        $db->runQuery('INSERT INTO role (id, libelle) VALUES (?, ?)', [2, 'utilisateur']);
         $db->runQuery(
             'INSERT INTO users (id, nom, prenom, email, password_hash, role_id) VALUES (?, ?, ?, ?, ?, ?)',
             [1, ucfirst($role), 'Compte', $role . '@example.test', password_hash('test', PASSWORD_DEFAULT), 1]

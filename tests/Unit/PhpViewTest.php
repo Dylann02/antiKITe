@@ -27,6 +27,7 @@ class PhpViewTest extends TestCase
         $this->assertStringContainsString('&lt;script&gt;alert(1)&lt;/script&gt;', $login);
         $this->assertStringNotContainsString('<script>alert(1)</script>', $login);
         $this->assertStringContainsString('/assets/css/app.css', $login);
+        $this->assertStringContainsString('/inscription', $login);
 
         foreach ([
             ['shop/catalogue', 'visiteur', 'catalogue'],
@@ -90,6 +91,35 @@ class PhpViewTest extends TestCase
         $data['showDemoCredentials'] = false;
         $login = $view->fetch('auth/login', $data);
         $this->assertStringNotContainsString('visiteur@example.test', $login);
+    }
+
+    public function testRegistrationViewRendersEscapedFormAndLoginLink(): void
+    {
+        $view = new View(dirname(__DIR__, 2) . '/app/views');
+        $view->extension = '.php';
+        $view->restrictToPath = true;
+
+        $html = $view->fetch('auth/register', [
+            'baseUrl' => '/',
+            'csrfToken' => 'registration-token',
+            'error' => '<script>Erreur</script>',
+            'formData' => [
+                'prenom' => '<script>Nina</script>',
+                'nom' => 'Martin',
+                'email' => 'nina@example.test',
+            ],
+        ]);
+
+        $this->assertStringContainsString('action="/inscription"', $html);
+        $this->assertStringContainsString('name="prenom"', $html);
+        $this->assertStringContainsString('name="nom"', $html);
+        $this->assertStringContainsString('name="email"', $html);
+        $this->assertStringContainsString('name="password_confirmation"', $html);
+        $this->assertStringContainsString('name="csrf_token" value="registration-token"', $html);
+        $this->assertStringContainsString('&lt;script&gt;Nina&lt;/script&gt;', $html);
+        $this->assertStringContainsString('&lt;script&gt;Erreur&lt;/script&gt;', $html);
+        $this->assertStringNotContainsString('<script>Nina</script>', $html);
+        $this->assertStringContainsString('/login', $html);
     }
 
     public function testAdminViewRendersDashboardMetricsAndRecentOrders(): void
