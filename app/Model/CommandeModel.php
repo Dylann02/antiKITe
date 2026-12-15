@@ -31,6 +31,57 @@ class CommandeModel
     }
 
     /**
+     * @return list<array{id:int,date_commande:string,statut:string,total:float}>
+     */
+    public function lister(): array
+    {
+        $stmt = $this->db->query(
+            'SELECT id, date_commande, statut, total FROM commande ORDER BY id DESC'
+        );
+        if ($stmt === false) {
+            throw new RuntimeException('Impossible de charger les commandes.');
+        }
+
+        $orders = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $orders[] = $this->formatApiOrder($row);
+        }
+
+        return $orders;
+    }
+
+    /**
+     * @return array{id:int,date_commande:string,statut:string,total:float}|null
+     */
+    public function findByIdForApi(int $orderId): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT id, date_commande, statut, total FROM commande WHERE id = :id'
+        );
+        $stmt->execute(['id' => $orderId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            return null;
+        }
+
+        return $this->formatApiOrder($row);
+    }
+
+    /**
+     * @param array<string,mixed> $row
+     * @return array{id:int,date_commande:string,statut:string,total:float}
+     */
+    private function formatApiOrder(array $row): array
+    {
+        return [
+            'id' => (int) $row['id'],
+            'date_commande' => (string) $row['date_commande'],
+            'statut' => (string) $row['statut'],
+            'total' => (float) $row['total'],
+        ];
+    }
+
+    /**
      * @return array{
      *     pendingCount:int,
      *     validatedCount:int,

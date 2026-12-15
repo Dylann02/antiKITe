@@ -68,5 +68,7 @@ $router->group('', function (Router $router) use ($config) {
             $router->post('/utilisateurs/role', [AdminController::class, 'changeUserRole']);
             $router->post('/produits/supprimer-definitivement', [AdminController::class, 'deleteProductPermanently']);
         }, [AdminAccessMiddleware::class]);
+
+        require dirname(__DIR__) . '/Api/routes.php';
     }
 }, [SecurityHeadersMiddleware::class]);
