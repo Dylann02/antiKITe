@@ -301,6 +301,100 @@ class ShopControllersTest extends DatabaseTestCase
         $this->assertSame(2, (int) $quantity);
     }
 
+    public function testPanierControllerPlacesOrderWhenSharedValidationPasses(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'utilisateur');
+        $this->seedProduct($db, 1, 'Pendule', 10.0, 2);
+        (new \App\Model\PanierModel($db))->addProduct(1, 1);
+        (new \App\Model\PanierModel($db))->addProduct(1, 1);
+        (new \App\Model\AdresseModel($db))->createForUser(1, '1 rue', 'Paris', '75001', 'France');
+
+        $request = new \stdClass();
+        $request->data = (object) ['csrf_token' => 'valid-token'];
+        $app = $this->createApp($request);
+        $app->expects($this->once())->method('redirect')->with('/panier');
+        $app->expects($this->never())->method('halt');
+
+        $session = $this->getMockBuilder(Session::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['get', 'set', 'delete'])
+            ->getMock();
+        $session->method('get')->willReturnCallback(static function (string $key) {
+            if ($key === 'auth_user') {
+                return ['id' => 1, 'name' => 'Compte Utilisateur', 'role' => 'utilisateur'];
+            }
+            if ($key === 'csrf_token') {
+                return 'valid-token';
+            }
+            return null;
+        });
+        $session->expects($this->once())->method('set')->with(
+            'order_flash',
+            'Votre commande a été envoyée au gestionnaire pour validation.'
+        );
+
+        (new PanierController(
+            $app,
+            new Config(['app' => ['base_url' => '/']]),
+            $session,
+            $db
+        ))->passerCommande();
+
+        $order = $this->statement(
+            $db,
+            'SELECT user_id, total, statut FROM commande'
+        )->fetch(PDO::FETCH_ASSOC);
+        $this->assertSame(1, (int) $order['user_id']);
+        $this->assertSame(105.0, (float) $order['total']);
+        $this->assertSame('En attente', $order['statut']);
+    }
+
+    public function testPanierControllerRefusesOrderWhenSharedValidationFails(): void
+    {
+        $db = $this->createDatabase();
+        $this->seedUser($db, 1, 'utilisateur');
+        $this->seedProduct($db, 1, 'Pendule', 10.0, 2);
+        (new \App\Model\PanierModel($db))->addProduct(1, 1);
+        (new \App\Model\AdresseModel($db))->createForUser(1, '1 rue', 'Paris', '75001', 'France');
+
+        $request = new \stdClass();
+        $request->data = (object) ['csrf_token' => 'valid-token'];
+        $app = $this->createApp($request);
+        $app->expects($this->once())->method('redirect')->with('/panier');
+        $app->expects($this->never())->method('halt');
+
+        $session = $this->getMockBuilder(Session::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['get', 'set', 'delete'])
+            ->getMock();
+        $session->method('get')->willReturnCallback(static function (string $key) {
+            if ($key === 'auth_user') {
+                return ['id' => 1, 'name' => '', 'role' => 'utilisateur'];
+            }
+            if ($key === 'csrf_token') {
+                return 'valid-token';
+            }
+            return null;
+        });
+        $session->expects($this->once())->method('set')->with(
+            'order_error',
+            'Commande refusée : client : obligatoire'
+        );
+
+        (new PanierController(
+            $app,
+            new Config(['app' => ['base_url' => '/']]),
+            $session,
+            $db
+        ))->passerCommande();
+
+        $this->assertSame(
+            0,
+            (int) $this->statement($db, 'SELECT COUNT(*) FROM commande')->fetchColumn()
+        );
+    }
+
     public function testGestionnaireControllerCreatesProductFromValidatedForm(): void
     {
         $db = $this->createDatabase();

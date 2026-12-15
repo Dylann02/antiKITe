@@ -35,47 +35,42 @@ final class Reponse
 
     public static function requeteInvalide(Engine $app, string $message): void
     {
-        self::erreur($app, 400, 'bad_request', $message);
+        self::erreur($app, 400, $message);
     }
 
     public static function nonAuthentifie(Engine $app): void
     {
-        self::erreur($app, 401, 'unauthorized', 'Authentification requise.');
+        self::erreur($app, 401, 'Authentification requise.');
     }
 
     public static function accesInterdit(Engine $app): void
     {
-        self::erreur($app, 403, 'forbidden', 'Accès interdit.');
+        self::erreur($app, 403, 'Accès interdit.');
     }
 
     public static function introuvable(Engine $app, string $message = 'Ressource introuvable.'): void
     {
-        self::erreur($app, 404, 'not_found', $message);
+        self::erreur($app, 404, $message);
     }
 
     public static function methodeNonAutorisee(Engine $app, string $allow = 'GET'): void
     {
         $app->response()->header('Allow', $allow);
-        self::erreur($app, 405, 'method_not_allowed', 'Méthode HTTP non autorisée.');
+        self::erreur($app, 405, 'Méthode HTTP non autorisée.');
     }
 
     public static function donneesInvalides(Engine $app, string $message): void
     {
-        self::erreur($app, 422, 'validation_failed', $message);
+        self::erreur($app, 422, $message);
     }
 
     public static function erreurInterne(Engine $app): void
     {
-        self::erreur($app, 500, 'internal_server_error', 'Une erreur interne est survenue.');
+        self::erreur($app, 500, 'Une erreur interne est survenue.');
     }
 
-    private static function erreur(Engine $app, int $status, string $code, string $message): void
+    private static function erreur(Engine $app, int $status, string $message): void
     {
-        $app->json([
-            'error' => [
-                'code' => $code,
-                'message' => $message,
-            ],
-        ], $status);
+        $app->json(['erreur' => $message], $status);
     }
 }
