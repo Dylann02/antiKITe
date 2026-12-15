@@ -12,6 +12,12 @@ use flight\Engine;
 
 abstract class CommandeController
 {
+    private const STATUTS_API = [
+        'en_attente' => CommandeModel::STATUS_PENDING,
+        'payee' => CommandeModel::STATUS_VALIDATED,
+        'expediee' => CommandeModel::STATUS_SHIPPED,
+    ];
+
     /** @var Engine */
     private $app;
 
@@ -29,6 +35,18 @@ abstract class CommandeController
      * @return array<string,mixed>
      */
     abstract protected function presenter(array $commande): array;
+
+    abstract protected function cheminRessource(int $id): string;
+
+    /**
+     * @return array<string,mixed>|null
+     */
+    protected function lireCorpsJson(): ?array
+    {
+        $data = json_decode((string) $this->app->request()->getBody(), true);
+
+        return is_array($data) ? $data : null;
+    }
 
     protected function listerCommandes(): void
     {
@@ -76,14 +94,290 @@ abstract class CommandeController
         }
     }
 
+    /**
+     * @param mixed $valeur
+     * @return string|null statut interne, ou null si la valeur est refusée
+     */
+    protected function normaliserStatut($valeur): ?string
+    {
+        if (!is_string($valeur) || $valeur === '') {
+            return null;
+        }
+        if ($this->commandes->statutEstAutorise($valeur)) {
+            return $valeur;
+        }
+
+        return self::STATUTS_API[$valeur] ?? null;
+    }
+
+    /**
+     * @param mixed $valeur
+     * @return string|null date normalisée Y-m-d H:i:s, ou null si la valeur est refusée
+     */
+    protected function normaliserDateCommande($valeur): ?string
+    {
+        if (!is_string($valeur) || $valeur === '') {
+            return null;
+        }
+        $timestamp = strtotime($valeur);
+        if ($timestamp === false) {
+            return null;
+        }
+
+        return date('Y-m-d H:i:s', $timestamp);
+    }
+
+    /**
+     * @param mixed $data
+     * @return int|null identifiant utilisateur résolu, ou null si refusé
+     */
+    protected function resoudreUtilisateur($data): ?int
+    {
+        $userId = filter_var(
+            is_array($data) ? ($data['user_id'] ?? null) : null,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+        if ($userId !== false && $userId !== null) {
+            return $this->commandes->utilisateurExiste((int) $userId)
+                ? (int) $userId
+                : -1;
+        }
+
+        $client = is_array($data) ? ($data['client'] ?? null) : null;
+        if (is_string($client) && $client !== '') {
+            $trouve = $this->commandes->trouverUserIdParClient($client);
+            return $trouve ?? $this->commandes->creerClientPourApi($client);
+        }
+
+        return null;
+    }
+
+    /**
+     * @param array<string,mixed> $data
+     * @return int|null identifiant d'adresse résolu, ou null si refusé
+     */
+    protected function resoudreAdresse(array $data, int $userId): ?int
+    {
+        $adresseId = filter_var(
+            $data['adresse_id'] ?? null,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+        if ($adresseId !== false && $adresseId !== null) {
+            return $this->commandes->adresseExiste((int) $adresseId)
+                ? (int) $adresseId
+                : -1;
+        }
+
+        return $this->commandes->adresseDeLivraisonPourApi($userId);
+    }
+
+    protected function creerCommande(): void
+    {
+        $data = $this->lireCorpsJson();
+        if ($data === null) {
+            Reponse::requeteInvalide($this->app, 'Corps JSON invalide.');
+            return;
+        }
+
+        $montantBrut = $data['montant'] ?? ($data['total'] ?? null);
+        if (!is_numeric($montantBrut) || (float) $montantBrut < 0.0) {
+            Reponse::requeteInvalide($this->app, 'Champ montant requis et numérique positif.');
+            return;
+        }
+
+        $statutBrut = $data['statut'] ?? CommandeModel::STATUS_PENDING;
+        $statut = $this->normaliserStatut($statutBrut);
+        if ($statut === null) {
+            Reponse::requeteInvalide($this->app, 'Statut de commande invalide.');
+            return;
+        }
+
+        $dateCommande = null;
+        if (array_key_exists('date_cmd', $data)) {
+            $dateCommande = $this->normaliserDateCommande($data['date_cmd']);
+            if ($dateCommande === null) {
+                Reponse::requeteInvalide($this->app, 'Champ date_cmd attendu au format date (AAAA-MM-JJ).');
+                return;
+            }
+        }
+
+        try {
+            $userId = $this->resoudreUtilisateur($data);
+            if ($userId === null) {
+                Reponse::requeteInvalide($this->app, 'Champ client (ou user_id) requis.');
+                return;
+            }
+            if ($userId === -1) {
+                Reponse::requeteInvalide($this->app, 'Client inconnu.');
+                return;
+            }
+
+            $adresseId = $this->resoudreAdresse($data, $userId);
+            if ($adresseId === null || $adresseId === -1) {
+                Reponse::requeteInvalide($this->app, 'Adresse de livraison inconnu.');
+                return;
+            }
+
+            $commande = $this->commandes->creerPourApi(
+                $userId,
+                $adresseId,
+                (float) $montantBrut,
+                $statut,
+                $dateCommande
+            );
+            Reponse::cree(
+                $this->app,
+                ['data' => $this->presenter($commande)],
+                $this->cheminRessource($commande['id'])
+            );
+        } catch (PDOException $exception) {
+            $this->reportWriteFailure($exception);
+        } catch (RuntimeException $exception) {
+            $this->reportWriteFailure($exception);
+        }
+    }
+
+    /**
+     * @param mixed $id
+     */
+    protected function modifierCommande($id): void
+    {
+        $orderId = filter_var(
+            $id,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+        if ($orderId === false) {
+            Reponse::requeteInvalide($this->app, 'Identifiant de commande invalide.');
+            return;
+        }
+
+        $data = $this->lireCorpsJson();
+        if ($data === null) {
+            Reponse::requeteInvalide($this->app, 'Corps JSON invalide.');
+            return;
+        }
+
+        $statut = null;
+        if (array_key_exists('statut', $data)) {
+            $statut = $this->normaliserStatut($data['statut']);
+            if ($statut === null) {
+                Reponse::requeteInvalide($this->app, 'Statut de commande invalide.');
+                return;
+            }
+        }
+
+        $total = null;
+        if (array_key_exists('montant', $data) || array_key_exists('total', $data)) {
+            $totalBrut = $data['montant'] ?? ($data['total'] ?? null);
+            if (!is_numeric($totalBrut) || (float) $totalBrut < 0.0) {
+                Reponse::requeteInvalide($this->app, 'Champ montant numérique positif attendu.');
+                return;
+            }
+            $total = (float) $totalBrut;
+        }
+
+        $dateCommande = null;
+        if (array_key_exists('date_cmd', $data)) {
+            $dateCommande = $this->normaliserDateCommande($data['date_cmd']);
+            if ($dateCommande === null) {
+                Reponse::requeteInvalide($this->app, 'Champ date_cmd attendu au format date (AAAA-MM-JJ).');
+                return;
+            }
+        }
+
+        try {
+            $userId = null;
+            if (array_key_exists('client', $data) || array_key_exists('user_id', $data)) {
+                $userId = $this->resoudreUtilisateur($data);
+                if ($userId === null) {
+                    Reponse::requeteInvalide($this->app, 'Champ client (ou user_id) requis.');
+                    return;
+                }
+                if ($userId === -1) {
+                    Reponse::requeteInvalide($this->app, 'Client inconnu.');
+                    return;
+                }
+            }
+
+            if ($statut === null && $total === null && $dateCommande === null && $userId === null) {
+                Reponse::requeteInvalide(
+                    $this->app,
+                    'Aucun champ modifiable fourni (client, montant, statut, date_cmd).'
+                );
+                return;
+            }
+
+            $commande = $this->commandes->mettreAJourPourApi(
+                (int) $orderId,
+                $statut,
+                $total,
+                $dateCommande,
+                $userId
+            );
+            if ($commande === null) {
+                Reponse::introuvable($this->app, 'Commande introuvable.');
+                return;
+            }
+
+            Reponse::succes($this->app, ['data' => $this->presenter($commande)]);
+        } catch (PDOException $exception) {
+            $this->reportWriteFailure($exception);
+        } catch (RuntimeException $exception) {
+            $this->reportWriteFailure($exception);
+        }
+    }
+
+    /**
+     * @param mixed $id
+     */
+    protected function supprimerCommande($id): void
+    {
+        $orderId = filter_var(
+            $id,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]
+        );
+        if ($orderId === false) {
+            Reponse::requeteInvalide($this->app, 'Identifiant de commande invalide.');
+            return;
+        }
+
+        try {
+            if (!$this->commandes->supprimerPourApi((int) $orderId)) {
+                Reponse::introuvable($this->app, 'Commande introuvable.');
+                return;
+            }
+
+            Reponse::sansContenu($this->app);
+        } catch (PDOException $exception) {
+            $this->reportWriteFailure($exception);
+        } catch (RuntimeException $exception) {
+            $this->reportWriteFailure($exception);
+        }
+    }
+
     public function methodeNonAutorisee(): void
     {
-        Reponse::methodeNonAutorisee($this->app);
+        Reponse::methodeNonAutorisee($this->app, 'GET, POST');
+    }
+
+    public function methodeNonAutoriseeDetail(): void
+    {
+        Reponse::methodeNonAutorisee($this->app, 'GET, PUT, DELETE');
     }
 
     private function reportReadFailure(RuntimeException $exception): void
     {
         error_log('Commande API read failed: ' . get_class($exception));
+        Reponse::erreurInterne($this->app);
+    }
+
+    private function reportWriteFailure(RuntimeException $exception): void
+    {
+        error_log('Commande API write failed: ' . get_class($exception));
         Reponse::erreurInterne($this->app);
     }
 }

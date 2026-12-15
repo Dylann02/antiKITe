@@ -68,6 +68,263 @@ class CommandeModel
     }
 
     /**
+     * @return list<string>
+     */
+    public static function statutsAutorises(): array
+    {
+        return [self::STATUS_PENDING, self::STATUS_VALIDATED, self::STATUS_SHIPPED];
+    }
+
+    public function statutEstAutorise(string $statut): bool
+    {
+        return in_array($statut, self::statutsAutorises(), true);
+    }
+
+    public function utilisateurExiste(int $userId): bool
+    {
+        $stmt = $this->db->prepare('SELECT COUNT(*) FROM users WHERE id = :id');
+        $stmt->execute(['id' => $userId]);
+
+        return (int) $stmt->fetchColumn() > 0;
+    }
+
+    public function trouverUserIdParClient(string $client): ?int
+    {
+        $stmt = $this->db->prepare(
+            'SELECT id FROM users WHERE prenom = :client OR nom = :client OR email = :client
+             ORDER BY id LIMIT 1'
+        );
+        $stmt->execute(['client' => $client]);
+        $userId = $stmt->fetchColumn();
+
+        return $userId === false ? null : (int) $userId;
+    }
+
+    public function creerClientPourApi(string $client): int
+    {
+        $this->db->beginTransaction();
+        try {
+            $roleStmt = $this->db->prepare('SELECT id FROM role WHERE libelle = :libelle');
+            $roleStmt->execute(['libelle' => 'Utilisateur']);
+            $roleId = $roleStmt->fetchColumn();
+            if ($roleId === false || $roleId === null) {
+                $anyRole = $this->db->query('SELECT MIN(id) FROM role');
+                $roleId = $anyRole === false ? false : $anyRole->fetchColumn();
+            }
+            if ($roleId === false || $roleId === null) {
+                throw new RuntimeException('Aucun rôle disponible pour créer le client.');
+            }
+
+            $email = 'client-'
+                . preg_replace('/[^a-z0-9]+/i', '-', strtolower($client))
+                . '-' . bin2hex(random_bytes(4))
+                . '@commandes.api';
+            $insertUser = $this->db->prepare(
+                'INSERT INTO users (nom, prenom, email, password_hash, role_id)
+                 VALUES (:nom, :prenom, :email, :password_hash, :role_id)'
+            );
+            $insertUser->execute([
+                'nom' => $client,
+                'prenom' => $client,
+                'email' => $email,
+                'password_hash' => password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT),
+                'role_id' => (int) $roleId,
+            ]);
+            $userId = (int) $this->db->lastInsertId();
+
+            $insertAdresse = $this->db->prepare(
+                'INSERT INTO adresse (user_id, rue, ville, code_postal, pays)
+                 VALUES (:user_id, :rue, :ville, :code_postal, :pays)'
+            );
+            $insertAdresse->execute([
+                'user_id' => $userId,
+                'rue' => '',
+                'ville' => '',
+                'code_postal' => '',
+                'pays' => '',
+            ]);
+
+            $this->db->commit();
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+
+        return $userId;
+    }
+
+    public function adresseDeLivraisonPourApi(int $userId): ?int
+    {
+        $stmt = $this->db->prepare(
+            'SELECT id FROM adresse WHERE user_id = :user_id ORDER BY id LIMIT 1'
+        );
+        $stmt->execute(['user_id' => $userId]);
+        $adresseId = $stmt->fetchColumn();
+        if ($adresseId !== false) {
+            return (int) $adresseId;
+        }
+
+        $insert = $this->db->prepare(
+            'INSERT INTO adresse (user_id, rue, ville, code_postal, pays)
+             VALUES (:user_id, :rue, :ville, :code_postal, :pays)'
+        );
+        $insert->execute([
+            'user_id' => $userId,
+            'rue' => '',
+            'ville' => '',
+            'code_postal' => '',
+            'pays' => '',
+        ]);
+
+        return (int) $this->db->lastInsertId();
+    }
+
+    public function adresseExiste(int $adresseId): bool
+    {
+        $stmt = $this->db->prepare('SELECT COUNT(*) FROM adresse WHERE id = :id');
+        $stmt->execute(['id' => $adresseId]);
+
+        return (int) $stmt->fetchColumn() > 0;
+    }
+
+    /**
+     * @return array{id:int,date_commande:string,statut:string,total:float}
+     */
+    public function creerPourApi(
+        int $userId,
+        int $adresseId,
+        float $total,
+        string $statut,
+        ?string $dateCommande = null
+    ): array {
+        $insert = $this->db->prepare(
+            'INSERT INTO commande (user_id, adresse_id, total, statut, date_commande)
+             VALUES (:user_id, :adresse_id, :total, :statut, :date_commande)'
+        );
+        $insert->execute([
+            'user_id' => $userId,
+            'adresse_id' => $adresseId,
+            'total' => $total,
+            'statut' => $statut,
+            'date_commande' => $dateCommande ?? date('Y-m-d H:i:s'),
+        ]);
+
+        $commandeId = (int) $this->db->lastInsertId();
+        $commande = $this->findByIdForApi($commandeId);
+        if ($commande === null) {
+            throw new RuntimeException('Impossible de charger la commande créée.');
+        }
+
+        return $commande;
+    }
+
+    /**
+     * @return array{id:int,date_commande:string,statut:string,total:float}|null
+     */
+    public function mettreAJourPourApi(
+        int $orderId,
+        ?string $statut,
+        ?float $total,
+        ?string $dateCommande = null,
+        ?int $userId = null
+    ): ?array {
+        $commande = $this->findByIdForApi($orderId);
+        if ($commande === null) {
+            return null;
+        }
+
+        $ancienStatut = $commande['statut'];
+        $nouveauStatut = $statut ?? $ancienStatut;
+
+        $this->db->beginTransaction();
+        try {
+            $updates = ['statut = :statut'];
+            $params = [
+                'statut' => $nouveauStatut,
+                'id' => $orderId,
+            ];
+            if ($total !== null) {
+                $updates[] = 'total = :total';
+                $params['total'] = $total;
+            }
+            if ($dateCommande !== null) {
+                $updates[] = 'date_commande = :date_commande';
+                $params['date_commande'] = $dateCommande;
+            }
+            if ($userId !== null) {
+                $updates[] = 'user_id = :user_id';
+                $params['user_id'] = $userId;
+            }
+
+            $stmt = $this->db->prepare(
+                'UPDATE commande SET ' . implode(', ', $updates) . ' WHERE id = :id'
+            );
+            $stmt->execute($params);
+
+            if ($nouveauStatut !== $ancienStatut) {
+                (new OrderStatusHistoryModel($this->db))->record(
+                    $orderId,
+                    $ancienStatut,
+                    $nouveauStatut,
+                    $this->lireUserIdDeCommande($orderId)
+                );
+            }
+
+            $this->db->commit();
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+
+        $miseAJour = $this->findByIdForApi($orderId);
+        if ($miseAJour === null) {
+            throw new RuntimeException('Impossible de recharger la commande modifiée.');
+        }
+
+        return $miseAJour;
+    }
+
+    public function supprimerPourApi(int $orderId): bool
+    {
+        if ($this->findByIdForApi($orderId) === null) {
+            return false;
+        }
+
+        $this->db->beginTransaction();
+        try {
+            $details = $this->db->prepare('DELETE FROM detail_commande WHERE commande_id = :id');
+            $details->execute(['id' => $orderId]);
+            $historique = $this->db->prepare(
+                'DELETE FROM historique_statut_commande WHERE commande_id = :id'
+            );
+            $historique->execute(['id' => $orderId]);
+            $commande = $this->db->prepare('DELETE FROM commande WHERE id = :id');
+            $commande->execute(['id' => $orderId]);
+
+            $this->db->commit();
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+
+        return true;
+    }
+
+    private function lireUserIdDeCommande(int $orderId): int
+    {
+        $stmt = $this->db->prepare('SELECT user_id FROM commande WHERE id = :id');
+        $stmt->execute(['id' => $orderId]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    /**
      * @param array<string,mixed> $row
      * @return array{id:int,date_commande:string,statut:string,total:float}
      */
