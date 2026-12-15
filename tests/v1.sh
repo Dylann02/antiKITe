@@ -13,15 +13,27 @@ request_and_assert() {
     path=$2
     json_expression=$3
     method=${4:-GET}
-    actual_status=$(curl -sS \
-        -D "$response_headers" -o "$response_body" \
-        -w '%{http_code}' -X "$method" "$BASE_URL$path")
+    data=${5:-}
+    extra_header_args=()
+    if [ -n "$data" ]; then
+        extra_header_args+=('-H' 'Content-Type: application/json')
+    fi
+    curl_args=(-sS -D "$response_headers" -o "$response_body" -w '%{http_code}' -X "$method")
+    if [ -n "$data" ]; then
+        curl_args+=('-d' "$data")
+    fi
+    actual_status=$(curl "${curl_args[@]}" "${extra_header_args[@]}" "$BASE_URL$path")
 
     if [ "$actual_status" != "$expected_status" ]; then
         echo "$path returned HTTP $actual_status; expected $expected_status." >&2
         cat "$response_body" >&2
         exit 1
     fi
+}
+
+assert_json_response() {
+    path=$1
+    json_expression=$2
     if ! grep -qi '^Content-Type:[[:space:]]*application/json' "$response_headers"; then
         echo "$path did not return an application/json Content-Type." >&2
         exit 1
@@ -33,7 +45,16 @@ request_and_assert() {
     fi
 }
 
+assert_header_matches() {
+    header_pattern=$1
+    if ! grep -Ei "$header_pattern" "$response_headers"; then
+        echo "The response did not include the expected header: $header_pattern" >&2
+        exit 1
+    fi
+}
+
 request_and_assert 200 /api/v1/commandes '.data | type == "array"'
+assert_json_response /api/v1/commandes '.data | type == "array"'
 existing_id=$(jq -r '.data[0].id // empty' "$response_body")
 if [ -z "$existing_id" ]; then
     echo "No orders are available. Seed at least one order to test the existing-order route." >&2
@@ -45,13 +66,50 @@ while jq -e --argjson id "$missing_id" 'any(.data[]; .id == $id)' "$response_bod
 done
 
 request_and_assert 200 "/api/v1/commandes/$existing_id" '.data | (.id | type == "number")'
+assert_json_response "/api/v1/commandes/$existing_id" '.data | (.id | type == "number")'
 request_and_assert 404 "/api/v1/commandes/$missing_id" '.error.code == "not_found"'
+assert_json_response "/api/v1/commandes/$missing_id" '.error.code == "not_found"'
 request_and_assert 404 /api/v1/route-inexistante '.error.message == "Route introuvable."'
-request_and_assert 400 /api/v1/commandes/not-an-id '.error.code == "bad_request"'
-request_and_assert 405 /api/v1/commandes '.error.code == "method_not_allowed"' POST
-if ! grep -qi '^Allow:[[:space:]]*GET' "$response_headers"; then
-    echo "The 405 response did not include Allow: GET." >&2
+assert_json_response /api/v1/route-inexistante '.error.message == "Route introuvable."'
+request_and_assert 400 /api/v1/commandes/not-an-id '.error.code == "bad_request"' GET
+assert_json_response /api/v1/commandes/not-an-id '.error.code == "bad_request"'
+
+# POST /api/v1/commandes — création (201 + Location)
+request_and_assert 201 /api/v1/commandes '' POST '{"client":"Rakoto","montant":15000,"statut":"en_attente","date_cmd":"2026-12-15"}'
+assert_header_matches '^Location:[[:space:]]*/api/v1/commandes/[0-9]+'
+created_id=$(grep -i '^Location:' "$response_headers" | sed 's#.*/commandes/##' | tr -d '\r\n ')
+if [ -z "$created_id" ] || [ "$created_id" = "$existing_id" ]; then
+    echo "The Location header did not expose a usable new order id." >&2
     exit 1
 fi
+if ! jq -e '.data.id == '"$created_id" "$response_body" >/dev/null 2>&1; then
+    echo "The created-order response did not echo the new resource." >&2
+    cat "$response_body" >&2
+    exit 1
+fi
+
+request_and_assert 400 /api/v1/commandes '.error.code == "bad_request"' POST '{"client":'
+assert_json_response /api/v1/commandes '.error.code == "bad_request"'
+
+# PUT /api/v1/commandes/@id — modification (200) puis échecs 400/404
+request_and_assert 200 "/api/v1/commandes/$created_id" '' PUT '{"client":"Rakoto","montant":18000,"statut":"payee","date_cmd":"2026-12-15"}'
+assert_json_response "/api/v1/commandes/$created_id" '.data.status == "Validée"'
+request_and_assert 400 "/api/v1/commandes/$created_id" '.error.code == "bad_request"' PUT '{"montant":"abc"}'
+assert_json_response "/api/v1/commandes/$created_id" '.error.code == "bad_request"'
+request_and_assert 404 "/api/v1/commandes/$missing_id" '.error.code == "not_found"' PUT '{"montant":10}'
+assert_json_response "/api/v1/commandes/$missing_id" '.error.code == "not_found"'
+
+# DELETE /api/v1/commandes/@id — suppression (204) puis échec 404
+request_and_assert 204 "/api/v1/commandes/$created_id" '' DELETE
+request_and_assert 404 "/api/v1/commandes/$created_id" '.error.code == "not_found"' DELETE
+assert_json_response "/api/v1/commandes/$created_id" '.error.code == "not_found"'
+
+# Méthodes toujours non autorisées : 405 + Allow dynamique
+request_and_assert 405 /api/v1/commandes '.error.code == "method_not_allowed"' PATCH
+assert_json_response /api/v1/commandes '.error.code == "method_not_allowed"'
+assert_header_matches '^Allow:[[:space:]]*GET, POST'
+request_and_assert 405 "/api/v1/commandes/$existing_id" '.error.code == "method_not_allowed"' PATCH
+assert_json_response "/api/v1/commandes/$existing_id" '.error.code == "method_not_allowed"'
+assert_header_matches '^Allow:[[:space:]]*GET, PUT, DELETE'
 
 echo "API v1 checks passed."
