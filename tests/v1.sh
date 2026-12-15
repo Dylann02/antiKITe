@@ -46,6 +46,7 @@ done
 
 request_and_assert 200 "/api/v1/commandes/$existing_id" '.data | (.id | type == "number")'
 request_and_assert 404 "/api/v1/commandes/$missing_id" '.error.code == "not_found"'
+request_and_assert 404 /api/v1/route-inexistante '.error.message == "Route introuvable."'
 request_and_assert 400 /api/v1/commandes/not-an-id '.error.code == "bad_request"'
 request_and_assert 405 /api/v1/commandes '.error.code == "method_not_allowed"' POST
 if ! grep -qi '^Allow:[[:space:]]*GET' "$response_headers"; then
