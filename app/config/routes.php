@@ -14,6 +14,7 @@ use App\Controller\CatalogueController;
 use App\Controller\GestionnaireController;
 use App\Controller\PanierController;
 use App\Controller\ProfileController;
+use App\Api\Reponse;
 use App\Middleware\AdminAccessMiddleware;
 use App\Middleware\AuthMiddleware;
 use App\Middleware\PanierAccessMiddleware;
@@ -72,3 +73,13 @@ $router->group('', function (Router $router) use ($config) {
         require dirname(__DIR__) . '/Api/routes.php';
     }
 }, [SecurityHeadersMiddleware::class]);
+
+$app->map('notFound', function () use ($app): void {
+    $url = (string) $app->request()->url;
+    if (preg_match('#^/api(?:/|$)#', $url) === 1) {
+        Reponse::introuvable($app, 'Route introuvable.');
+        return;
+    }
+
+    $app->_notFound();
+});
