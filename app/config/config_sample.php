@@ -37,6 +37,10 @@ return [
         // null = system temp /flight_sessions (see flightphp/session docs)
         'save_path' => null,
     ],
+    'api' => [
+        // Add a version => ISO-8601 deprecation date when a version is retired.
+        'deprecated_versions' => [],
+    ],
     'runway' => [
         'index_root' => 'public/index.php',
         'app_root' => 'app/',
