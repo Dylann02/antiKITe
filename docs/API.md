@@ -27,7 +27,9 @@ dépréciation et de fin de support par les en-têtes HTTP `Deprecation` et
 `id` doit être un entier positif. Les méthodes d'écriture (`POST`, `PUT`,
 `PATCH`, `DELETE`) ne sont pas encore implémentées : elles répondent `405`
 avec `Allow: GET`. Aucune règle métier de création, de modification ou de
-suppression n'est ajoutée.
+suppression n'est ajoutée. Toute route inexistante sous `/api` retourne aussi
+un `404` JSON (`{"error":{"code":"not_found","message":"Route introuvable."}}`),
+sans changer la réponse HTML des routes web inconnues.
 
 ## Exemples de requêtes
 
