@@ -30,6 +30,10 @@ class PanierController extends BaseController
         if (is_string($addressError)) {
             $this->session->delete('address_error');
         }
+        $orderError = $this->session->get('order_error');
+        if (is_string($orderError)) {
+            $this->session->delete('order_error');
+        }
         $popupMessage = $this->session->get('panier_popup');
         if (is_string($popupMessage)) {
             $this->session->delete('panier_popup');
@@ -41,7 +45,9 @@ class PanierController extends BaseController
                 'successMessage' => is_string($successMessage)
                     ? $successMessage
                     : (is_string($addressSuccess) ? $addressSuccess : null),
-                'errorMessage' => is_string($addressError) ? $addressError : null,
+                'errorMessage' => is_string($orderError)
+                    ? $orderError
+                    : (is_string($addressError) ? $addressError : null),
                 'popupMessage' => is_string($popupMessage) ? $popupMessage : null,
             ]
         ));
@@ -81,6 +87,21 @@ class PanierController extends BaseController
     {
         $userId = $this->requireUserId();
         if ($userId === null || !$this->requireValidCsrfToken()) {
+            return;
+        }
+
+        // Même règle de gestion que l’API : la validation du modèle fait foi.
+        $authUser = $this->session->get('auth_user');
+        $panier = (new PanierModel($this->db))->pageDataForUser($userId);
+        $message = CommandeModel::messageValidation([
+            'client' => is_array($authUser) && isset($authUser['name']) ? (string) $authUser['name'] : '',
+            'montant' => $panier['total'],
+            'statut' => CommandeModel::STATUS_PENDING,
+            'date_cmd' => date('Y-m-d'),
+        ]);
+        if ($message !== '') {
+            $this->session->set('order_error', 'Commande refusée : ' . $message);
+            $this->app->redirect($this->config->baseUrl() . 'panier');
             return;
         }
 

@@ -98,12 +98,7 @@ class CommandeApiTest extends TestCase
         $app = $this->createApp();
         $app->expects($this->once())
             ->method('json')
-            ->with([
-                'error' => [
-                    'code' => 'not_found',
-                    'message' => 'Commande introuvable.',
-                ],
-            ], 404);
+            ->with(['erreur' => 'Commande introuvable.'], 404);
 
         $db = $this->createOrderDatabase();
         (new CommandeControllerV1($app, $db))->lire('99');
@@ -133,12 +128,7 @@ class CommandeApiTest extends TestCase
         $app = $this->createApp();
         $app->expects($this->once())
             ->method('json')
-            ->with([
-                'error' => [
-                    'code' => 'bad_request',
-                    'message' => 'Identifiant de commande invalide.',
-                ],
-            ], 400);
+            ->with(['erreur' => 'Identifiant de commande invalide.'], 400);
 
         $db = $this->createOrderDatabase();
         (new CommandeControllerV1($app, $db))->lire('1-invalid');
@@ -261,12 +251,7 @@ class CommandeApiTest extends TestCase
         $app = $this->createApp('{"client":');
         $app->expects($this->once())
             ->method('json')
-            ->with([
-                'error' => [
-                    'code' => 'bad_request',
-                    'message' => 'Corps JSON invalide.',
-                ],
-            ], 400);
+            ->with(['erreur' => 'Corps JSON invalide.'], 400);
 
         (new CommandeControllerV1($app, $db))->creer();
     }
@@ -277,12 +262,7 @@ class CommandeApiTest extends TestCase
         $app = $this->createApp('');
         $app->expects($this->once())
             ->method('json')
-            ->with([
-                'error' => [
-                    'code' => 'bad_request',
-                    'message' => 'Corps JSON invalide.',
-                ],
-            ], 400);
+            ->with(['erreur' => 'Corps JSON invalide.'], 400);
 
         (new CommandeControllerV1($app, $db))->creer();
     }
@@ -293,12 +273,7 @@ class CommandeApiTest extends TestCase
         $app = $this->createApp('{"montant":10}');
         $app->expects($this->once())
             ->method('json')
-            ->with([
-                'error' => [
-                    'code' => 'bad_request',
-                    'message' => 'Champ client (ou user_id) requis.',
-                ],
-            ], 400);
+            ->with(['erreur' => 'client : obligatoire'], 400);
 
         (new CommandeControllerV1($app, $db))->creer();
     }
@@ -309,12 +284,7 @@ class CommandeApiTest extends TestCase
         $app = $this->createApp('{"client":"John"}');
         $app->expects($this->once())
             ->method('json')
-            ->with([
-                'error' => [
-                    'code' => 'bad_request',
-                    'message' => 'Champ montant requis et numérique positif.',
-                ],
-            ], 400);
+            ->with(['erreur' => 'montant : entier positif attendu'], 400);
 
         (new CommandeControllerV1($app, $db))->creer();
     }
@@ -326,12 +296,7 @@ class CommandeApiTest extends TestCase
         $app = $this->createApp('{"client":"John","montant":10,"statut":"annulee"}');
         $app->expects($this->once())
             ->method('json')
-            ->with([
-                'error' => [
-                    'code' => 'bad_request',
-                    'message' => 'Statut de commande invalide.',
-                ],
-            ], 400);
+            ->with(['erreur' => 'statut : valeur non autorisée'], 400);
 
         (new CommandeControllerV1($app, $db))->creer();
     }
@@ -342,12 +307,7 @@ class CommandeApiTest extends TestCase
         $app = $this->createApp('{"client":"John","montant":10,"date_cmd":"pas-une-date"}');
         $app->expects($this->once())
             ->method('json')
-            ->with([
-                'error' => [
-                    'code' => 'bad_request',
-                    'message' => 'Champ date_cmd attendu au format date (AAAA-MM-JJ).',
-                ],
-            ], 400);
+            ->with(['erreur' => 'date_cmd : format AAAA-MM-JJ attendu'], 400);
 
         (new CommandeControllerV1($app, $db))->creer();
     }
@@ -355,15 +315,10 @@ class CommandeApiTest extends TestCase
     public function testCreateOrderWithUnknownUserIdReturns400(): void
     {
         $db = $this->createOrderDatabase();
-        $app = $this->createApp('{"user_id":9,"montant":10}');
+        $app = $this->createApp('{"user_id":9,"client":"Rakoto","montant":10}');
         $app->expects($this->once())
             ->method('json')
-            ->with([
-                'error' => [
-                    'code' => 'bad_request',
-                    'message' => 'Client inconnu.',
-                ],
-            ], 400);
+            ->with(['erreur' => 'Client inconnu.'], 400);
 
         (new CommandeControllerV1($app, $db))->creer();
     }
@@ -375,12 +330,7 @@ class CommandeApiTest extends TestCase
         $app = $this->createApp('{"client":"John","montant":10,"adresse_id":9}');
         $app->expects($this->once())
             ->method('json')
-            ->with([
-                'error' => [
-                    'code' => 'bad_request',
-                    'message' => 'Adresse de livraison inconnu.',
-                ],
-            ], 400);
+            ->with(['erreur' => 'Adresse de livraison inconnu.'], 400);
 
         (new CommandeControllerV1($app, $db))->creer();
     }
@@ -428,12 +378,7 @@ class CommandeApiTest extends TestCase
         $app = $this->createApp('{"statut":"payee"}');
         $app->expects($this->once())
             ->method('json')
-            ->with([
-                'error' => [
-                    'code' => 'not_found',
-                    'message' => 'Commande introuvable.',
-                ],
-            ], 404);
+            ->with(['erreur' => 'Commande introuvable.'], 404);
 
         (new CommandeControllerV1($app, $db))->modifier('99');
     }
@@ -441,49 +386,42 @@ class CommandeApiTest extends TestCase
     public function testUpdateOrderWithoutModifiableFieldsReturns400(): void
     {
         $db = $this->createOrderDatabase();
+        $this->seedReferences($db);
+        $this->insertOrder($db, 5, 'En attente', 15.5);
         $app = $this->createApp('{"foo":"bar"}');
         $app->expects($this->once())
             ->method('json')
             ->with([
-                'error' => [
-                    'code' => 'bad_request',
-                    'message' => 'Aucun champ modifiable fourni (client, montant, statut, date_cmd).',
-                ],
+                'erreur' => 'Aucun champ modifiable fourni (client, montant, statut, date_cmd).',
             ], 400);
 
-        (new CommandeControllerV1($app, $db))->modifier('1');
+        (new CommandeControllerV1($app, $db))->modifier('5');
     }
 
     public function testUpdateOrderWithInvalidMontantReturns400(): void
     {
         $db = $this->createOrderDatabase();
+        $this->seedReferences($db);
+        $this->insertOrder($db, 5, 'En attente', 15.5);
         $app = $this->createApp('{"montant":"abc"}');
         $app->expects($this->once())
             ->method('json')
-            ->with([
-                'error' => [
-                    'code' => 'bad_request',
-                    'message' => 'Champ montant numérique positif attendu.',
-                ],
-            ], 400);
+            ->with(['erreur' => 'montant : entier positif attendu'], 400);
 
-        (new CommandeControllerV1($app, $db))->modifier('1');
+        (new CommandeControllerV1($app, $db))->modifier('5');
     }
 
     public function testUpdateOrderWithInvalidDateCmdReturns400(): void
     {
         $db = $this->createOrderDatabase();
+        $this->seedReferences($db);
+        $this->insertOrder($db, 5, 'En attente', 15.5);
         $app = $this->createApp('{"montant":10,"date_cmd":"15/12/2026"}');
         $app->expects($this->once())
             ->method('json')
-            ->with([
-                'error' => [
-                    'code' => 'bad_request',
-                    'message' => 'Champ date_cmd attendu au format date (AAAA-MM-JJ).',
-                ],
-            ], 400);
+            ->with(['erreur' => 'date_cmd : format AAAA-MM-JJ attendu'], 400);
 
-        (new CommandeControllerV1($app, $db))->modifier('1');
+        (new CommandeControllerV1($app, $db))->modifier('5');
     }
 
     public function testUpdateOrderWithInvalidIdentifierReturns400(): void
@@ -492,12 +430,7 @@ class CommandeApiTest extends TestCase
         $app = $this->createApp('{"montant":10}');
         $app->expects($this->once())
             ->method('json')
-            ->with([
-                'error' => [
-                    'code' => 'bad_request',
-                    'message' => 'Identifiant de commande invalide.',
-                ],
-            ], 400);
+            ->with(['erreur' => 'Identifiant de commande invalide.'], 400);
 
         (new CommandeControllerV1($app, $db))->modifier('abc');
     }
@@ -531,12 +464,7 @@ class CommandeApiTest extends TestCase
         $app = $this->createApp('');
         $app->expects($this->once())
             ->method('json')
-            ->with([
-                'error' => [
-                    'code' => 'not_found',
-                    'message' => 'Commande introuvable.',
-                ],
-            ], 404);
+            ->with(['erreur' => 'Commande introuvable.'], 404);
 
         (new CommandeControllerV1($app, $db))->supprimer('99');
     }
@@ -547,12 +475,7 @@ class CommandeApiTest extends TestCase
         $app = $this->createApp('');
         $app->expects($this->once())
             ->method('json')
-            ->with([
-                'error' => [
-                    'code' => 'bad_request',
-                    'message' => 'Identifiant de commande invalide.',
-                ],
-            ], 400);
+            ->with(['erreur' => 'Identifiant de commande invalide.'], 400);
 
         (new CommandeControllerV1($app, $db))->supprimer('abc');
     }
@@ -568,12 +491,7 @@ class CommandeApiTest extends TestCase
         $app = $this->createApp('', $response);
         $app->expects($this->once())
             ->method('json')
-            ->with([
-                'error' => [
-                    'code' => 'method_not_allowed',
-                    'message' => 'Méthode HTTP non autorisée.',
-                ],
-            ], 405);
+            ->with(['erreur' => 'Méthode HTTP non autorisée.'], 405);
 
         (new CommandeControllerV1($app, $db))->methodeNonAutorisee();
     }
@@ -589,14 +507,69 @@ class CommandeApiTest extends TestCase
         $app = $this->createApp('', $response);
         $app->expects($this->once())
             ->method('json')
-            ->with([
-                'error' => [
-                    'code' => 'method_not_allowed',
-                    'message' => 'Méthode HTTP non autorisée.',
-                ],
-            ], 405);
+            ->with(['erreur' => 'Méthode HTTP non autorisée.'], 405);
 
         (new CommandeControllerV1($app, $db))->methodeNonAutoriseeDetail();
+    }
+
+    public function testValidationRuleCoversClientMontantStatutAndDate(): void
+    {
+        $this->assertSame(
+            [
+                'client' => 'obligatoire',
+                'montant' => 'entier positif attendu',
+            ],
+            CommandeModel::valider([])
+        );
+        $this->assertSame(
+            [
+                'montant' => 'entier positif attendu',
+                'statut' => 'valeur non autorisée',
+                'date_cmd' => 'format AAAA-MM-JJ attendu',
+            ],
+            CommandeModel::valider([
+                'client' => 'Rakoto',
+                'montant' => -1,
+                'statut' => 'annulee',
+                'date_cmd' => '15/12/2026',
+            ])
+        );
+        $this->assertSame('', CommandeModel::messageValidation([
+            'client' => 'Rakoto',
+            'montant' => 15000,
+            'statut' => 'payee',
+            'date_cmd' => '2026-12-15',
+        ]));
+        $this->assertSame(
+            'client : obligatoire ; montant : entier positif attendu',
+            CommandeModel::messageValidation(['statut' => 'en_attente', 'date_cmd' => '2026-12-15'])
+        );
+    }
+
+    public function testCreateOrderWithMultipleValidationErrorsReportsThemAll(): void
+    {
+        $db = $this->createOrderDatabase();
+        $app = $this->createApp('{}');
+        $app->expects($this->once())
+            ->method('json')
+            ->with([
+                'erreur' => 'client : obligatoire ; montant : entier positif attendu',
+            ], 400);
+
+        (new CommandeControllerV1($app, $db))->creer();
+    }
+
+    public function testUpdateOrderValidatesTargetStatutFromSharedRule(): void
+    {
+        $db = $this->createOrderDatabase();
+        $this->seedReferences($db);
+        $this->insertOrder($db, 5, 'En attente', 15.5);
+        $app = $this->createApp('{"statut":"annulee"}');
+        $app->expects($this->once())
+            ->method('json')
+            ->with(['erreur' => 'statut : valeur non autorisée'], 400);
+
+        (new CommandeControllerV1($app, $db))->modifier('5');
     }
 
     private function createOrderDatabase(): PDO

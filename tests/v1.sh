@@ -67,12 +67,12 @@ done
 
 request_and_assert 200 "/api/v1/commandes/$existing_id" '.data | (.id | type == "number")'
 assert_json_response "/api/v1/commandes/$existing_id" '.data | (.id | type == "number")'
-request_and_assert 404 "/api/v1/commandes/$missing_id" '.error.code == "not_found"'
-assert_json_response "/api/v1/commandes/$missing_id" '.error.code == "not_found"'
-request_and_assert 404 /api/v1/route-inexistante '.error.message == "Route introuvable."'
-assert_json_response /api/v1/route-inexistante '.error.message == "Route introuvable."'
-request_and_assert 400 /api/v1/commandes/not-an-id '.error.code == "bad_request"' GET
-assert_json_response /api/v1/commandes/not-an-id '.error.code == "bad_request"'
+request_and_assert 404 "/api/v1/commandes/$missing_id" '.erreur == "Commande introuvable."'
+assert_json_response "/api/v1/commandes/$missing_id" '.erreur == "Commande introuvable."'
+request_and_assert 404 /api/v1/route-inexistante '.erreur == "Route introuvable."'
+assert_json_response /api/v1/route-inexistante '.erreur == "Route introuvable."'
+request_and_assert 400 /api/v1/commandes/not-an-id '.erreur == "Identifiant de commande invalide."' GET
+assert_json_response /api/v1/commandes/not-an-id '.erreur == "Identifiant de commande invalide."'
 
 # POST /api/v1/commandes — création (201 + Location)
 request_and_assert 201 /api/v1/commandes '' POST '{"client":"Rakoto","montant":15000,"statut":"en_attente","date_cmd":"2026-12-15"}'
@@ -88,28 +88,34 @@ if ! jq -e '.data.id == '"$created_id" "$response_body" >/dev/null 2>&1; then
     exit 1
 fi
 
-request_and_assert 400 /api/v1/commandes '.error.code == "bad_request"' POST '{"client":'
-assert_json_response /api/v1/commandes '.error.code == "bad_request"'
+request_and_assert 400 /api/v1/commandes '.erreur == "Corps JSON invalide."' POST '{"client":'
+assert_json_response /api/v1/commandes '.erreur == "Corps JSON invalide."'
+request_and_assert 400 /api/v1/commandes '.erreur == "client : obligatoire ; montant : entier positif attendu"' POST '{}'
+assert_json_response /api/v1/commandes '.erreur == "client : obligatoire ; montant : entier positif attendu"'
 
 # PUT /api/v1/commandes/@id — modification (200) puis échecs 400/404
 request_and_assert 200 "/api/v1/commandes/$created_id" '' PUT '{"client":"Rakoto","montant":18000,"statut":"payee","date_cmd":"2026-12-15"}'
 assert_json_response "/api/v1/commandes/$created_id" '.data.status == "Validée"'
-request_and_assert 400 "/api/v1/commandes/$created_id" '.error.code == "bad_request"' PUT '{"montant":"abc"}'
-assert_json_response "/api/v1/commandes/$created_id" '.error.code == "bad_request"'
-request_and_assert 404 "/api/v1/commandes/$missing_id" '.error.code == "not_found"' PUT '{"montant":10}'
-assert_json_response "/api/v1/commandes/$missing_id" '.error.code == "not_found"'
+request_and_assert 400 "/api/v1/commandes/$created_id" '.erreur == "montant : entier positif attendu"' PUT '{"montant":"abc"}'
+assert_json_response "/api/v1/commandes/$created_id" '.erreur == "montant : entier positif attendu"'
+request_and_assert 400 "/api/v1/commandes/$created_id" '.erreur == "statut : valeur non autorisée"' PUT '{"statut":"annulee"}'
+assert_json_response "/api/v1/commandes/$created_id" '.erreur == "statut : valeur non autorisée"'
+request_and_assert 400 "/api/v1/commandes/$created_id" '.erreur == "date_cmd : format AAAA-MM-JJ attendu"' PUT '{"date_cmd":"15/12/2026"}'
+assert_json_response "/api/v1/commandes/$created_id" '.erreur == "date_cmd : format AAAA-MM-JJ attendu"'
+request_and_assert 404 "/api/v1/commandes/$missing_id" '.erreur == "Commande introuvable."' PUT '{"montant":10}'
+assert_json_response "/api/v1/commandes/$missing_id" '.erreur == "Commande introuvable."'
 
 # DELETE /api/v1/commandes/@id — suppression (204) puis échec 404
 request_and_assert 204 "/api/v1/commandes/$created_id" '' DELETE
-request_and_assert 404 "/api/v1/commandes/$created_id" '.error.code == "not_found"' DELETE
-assert_json_response "/api/v1/commandes/$created_id" '.error.code == "not_found"'
+request_and_assert 404 "/api/v1/commandes/$created_id" '.erreur == "Commande introuvable."' DELETE
+assert_json_response "/api/v1/commandes/$created_id" '.erreur == "Commande introuvable."'
 
 # Méthodes toujours non autorisées : 405 + Allow dynamique
-request_and_assert 405 /api/v1/commandes '.error.code == "method_not_allowed"' PATCH
-assert_json_response /api/v1/commandes '.error.code == "method_not_allowed"'
+request_and_assert 405 /api/v1/commandes '.erreur == "Méthode HTTP non autorisée."' PATCH
+assert_json_response /api/v1/commandes '.erreur == "Méthode HTTP non autorisée."'
 assert_header_matches '^Allow:[[:space:]]*GET, POST'
-request_and_assert 405 "/api/v1/commandes/$existing_id" '.error.code == "method_not_allowed"' PATCH
-assert_json_response "/api/v1/commandes/$existing_id" '.error.code == "method_not_allowed"'
+request_and_assert 405 "/api/v1/commandes/$existing_id" '.erreur == "Méthode HTTP non autorisée."' PATCH
+assert_json_response "/api/v1/commandes/$existing_id" '.erreur == "Méthode HTTP non autorisée."'
 assert_header_matches '^Allow:[[:space:]]*GET, PUT, DELETE'
 
 echo "API v1 checks passed."

@@ -16,6 +16,11 @@ class CommandeModel
     public const STATUS_SHIPPED = 'Expédiée';
 
     private const SHIPPING_COST = 85.0;
+    private const STATUTS_JETONS = [
+        'en_attente' => self::STATUS_PENDING,
+        'payee' => self::STATUS_VALIDATED,
+        'expediee' => self::STATUS_SHIPPED,
+    ];
     private const ALLOWED_TRANSITIONS = [
         self::STATUS_PENDING => [self::STATUS_VALIDATED],
         self::STATUS_VALIDATED => [self::STATUS_SHIPPED],
@@ -51,6 +56,31 @@ class CommandeModel
     }
 
     /**
+     * @return array{client:string,total:float,statut:string,date:string}|null
+     */
+    public function etatActuelPourApi(int $orderId): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT users.prenom, users.nom, commande.total, commande.statut, commande.date_commande
+             FROM commande
+             LEFT JOIN users ON users.id = commande.user_id
+             WHERE commande.id = :id'
+        );
+        $stmt->execute(['id' => $orderId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            return null;
+        }
+
+        return [
+            'client' => trim((string) ($row['prenom'] ?? '') . ' ' . (string) ($row['nom'] ?? '')),
+            'total' => (float) $row['total'],
+            'statut' => (string) $row['statut'],
+            'date' => (string) $row['date_commande'],
+        ];
+    }
+
+    /**
      * @return array{id:int,date_commande:string,statut:string,total:float}|null
      */
     public function findByIdForApi(int $orderId): ?array
@@ -75,9 +105,73 @@ class CommandeModel
         return [self::STATUS_PENDING, self::STATUS_VALIDATED, self::STATUS_SHIPPED];
     }
 
-    public function statutEstAutorise(string $statut): bool
+    public static function normaliserStatut(string $statut): ?string
     {
-        return in_array($statut, self::statutsAutorises(), true);
+        if (in_array($statut, self::statutsAutorises(), true)) {
+            return $statut;
+        }
+
+        return self::STATUTS_JETONS[$statut] ?? null;
+    }
+
+    /**
+     * Règle de gestion commune aux commandes : appelée par l’API (POST/PUT)
+     * et par le formulaire web avant toute écriture.
+     *
+     * @param array<string,mixed> $data
+     * @return array<string,string> champ => message d’erreur
+     */
+    public static function valider(array $data): array
+    {
+        $erreurs = [];
+        $client = $data['client'] ?? '';
+        if (!is_string($client) || trim($client) === '') {
+            $erreurs['client'] = 'obligatoire';
+        }
+
+        $montant = $data['montant'] ?? null;
+        if (!is_numeric($montant) || (float) $montant < 0.0) {
+            $erreurs['montant'] = 'entier positif attendu';
+        }
+
+        $statut = $data['statut'] ?? self::STATUS_PENDING;
+        if (!is_string($statut) || trim($statut) === '' || self::normaliserStatut($statut) === null) {
+            $erreurs['statut'] = 'valeur non autorisée';
+        }
+
+        $date = $data['date_cmd'] ?? null;
+        if ($date !== null && $date !== '') {
+            if (!is_string($date) || !self::dateEstValide($date)) {
+                $erreurs['date_cmd'] = 'format AAAA-MM-JJ attendu';
+            }
+        }
+
+        return $erreurs;
+    }
+
+    /**
+     * Message d’erreur agrégé (« champ : message ; … ») ou chaîne vide si les données sont valides.
+     *
+     * @param array<string,mixed> $data
+     */
+    public static function messageValidation(array $data): string
+    {
+        $messages = [];
+        foreach (self::valider($data) as $champ => $message) {
+            $messages[] = $champ . ' : ' . $message;
+        }
+
+        return implode(' ; ', $messages);
+    }
+
+    private static function dateEstValide(string $date): bool
+    {
+        if (preg_match('#^\d{4}-\d{2}-\d{2}$#', $date) !== 1) {
+            return false;
+        }
+        $timestamp = strtotime($date);
+
+        return $timestamp !== false && date('Y-m-d', $timestamp) === $date;
     }
 
     public function utilisateurExiste(int $userId): bool

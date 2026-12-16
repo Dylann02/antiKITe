@@ -12,12 +12,6 @@ use flight\Engine;
 
 abstract class CommandeController
 {
-    private const STATUTS_API = [
-        'en_attente' => CommandeModel::STATUS_PENDING,
-        'payee' => CommandeModel::STATUS_VALIDATED,
-        'expediee' => CommandeModel::STATUS_SHIPPED,
-    ];
-
     /** @var Engine */
     private $app;
 
@@ -95,39 +89,6 @@ abstract class CommandeController
     }
 
     /**
-     * @param mixed $valeur
-     * @return string|null statut interne, ou null si la valeur est refusée
-     */
-    protected function normaliserStatut($valeur): ?string
-    {
-        if (!is_string($valeur) || $valeur === '') {
-            return null;
-        }
-        if ($this->commandes->statutEstAutorise($valeur)) {
-            return $valeur;
-        }
-
-        return self::STATUTS_API[$valeur] ?? null;
-    }
-
-    /**
-     * @param mixed $valeur
-     * @return string|null date normalisée Y-m-d H:i:s, ou null si la valeur est refusée
-     */
-    protected function normaliserDateCommande($valeur): ?string
-    {
-        if (!is_string($valeur) || $valeur === '') {
-            return null;
-        }
-        $timestamp = strtotime($valeur);
-        if ($timestamp === false) {
-            return null;
-        }
-
-        return date('Y-m-d H:i:s', $timestamp);
-    }
-
-    /**
      * @param mixed $data
      * @return int|null identifiant utilisateur résolu, ou null si refusé
      */
@@ -181,26 +142,28 @@ abstract class CommandeController
             return;
         }
 
-        $montantBrut = $data['montant'] ?? ($data['total'] ?? null);
-        if (!is_numeric($montantBrut) || (float) $montantBrut < 0.0) {
-            Reponse::requeteInvalide($this->app, 'Champ montant requis et numérique positif.');
+        // Règle de gestion commune (modèle) : POST et le formulaire web partagent la même validation.
+        $message = CommandeModel::messageValidation($data);
+        if ($message !== '') {
+            Reponse::requeteInvalide($this->app, $message);
             return;
         }
 
-        $statutBrut = $data['statut'] ?? CommandeModel::STATUS_PENDING;
-        $statut = $this->normaliserStatut($statutBrut);
+        $montantBrut = $data['montant'] ?? ($data['total'] ?? null);
+        $statut = CommandeModel::normaliserStatut(
+            (string) ($data['statut'] ?? CommandeModel::STATUS_PENDING)
+        );
         if ($statut === null) {
-            Reponse::requeteInvalide($this->app, 'Statut de commande invalide.');
+            Reponse::requeteInvalide($this->app, 'statut : valeur non autorisée');
             return;
         }
 
         $dateCommande = null;
         if (array_key_exists('date_cmd', $data)) {
-            $dateCommande = $this->normaliserDateCommande($data['date_cmd']);
-            if ($dateCommande === null) {
-                Reponse::requeteInvalide($this->app, 'Champ date_cmd attendu au format date (AAAA-MM-JJ).');
-                return;
-            }
+            $timestamp = strtotime((string) $data['date_cmd']);
+            $dateCommande = $timestamp === false
+                ? null
+                : date('Y-m-d H:i:s', $timestamp);
         }
 
         try {
@@ -260,35 +223,61 @@ abstract class CommandeController
             return;
         }
 
-        $statut = null;
-        if (array_key_exists('statut', $data)) {
-            $statut = $this->normaliserStatut($data['statut']);
-            if ($statut === null) {
-                Reponse::requeteInvalide($this->app, 'Statut de commande invalide.');
-                return;
-            }
-        }
-
-        $total = null;
-        if (array_key_exists('montant', $data) || array_key_exists('total', $data)) {
-            $totalBrut = $data['montant'] ?? ($data['total'] ?? null);
-            if (!is_numeric($totalBrut) || (float) $totalBrut < 0.0) {
-                Reponse::requeteInvalide($this->app, 'Champ montant numérique positif attendu.');
-                return;
-            }
-            $total = (float) $totalBrut;
-        }
-
-        $dateCommande = null;
-        if (array_key_exists('date_cmd', $data)) {
-            $dateCommande = $this->normaliserDateCommande($data['date_cmd']);
-            if ($dateCommande === null) {
-                Reponse::requeteInvalide($this->app, 'Champ date_cmd attendu au format date (AAAA-MM-JJ).');
-                return;
-            }
-        }
-
         try {
+            $actuel = $this->commandes->etatActuelPourApi((int) $orderId);
+            if ($actuel === null) {
+                Reponse::introuvable($this->app, 'Commande introuvable.');
+                return;
+            }
+
+            // Même règle que POST : on valide l’état cible complet (existant + modifications).
+            $cible = [
+                'client' => array_key_exists('client', $data) && is_string($data['client'])
+                    ? $data['client']
+                    : $actuel['client'],
+                'montant' => array_key_exists('montant', $data) || array_key_exists('total', $data)
+                    ? ($data['montant'] ?? ($data['total'] ?? null))
+                    : $actuel['total'],
+                'statut' => array_key_exists('statut', $data)
+                    ? $data['statut']
+                    : $actuel['statut'],
+                'date_cmd' => array_key_exists('date_cmd', $data)
+                    ? $data['date_cmd']
+                    : substr($actuel['date'], 0, 10),
+            ];
+            $message = CommandeModel::messageValidation($cible);
+            if ($message !== '') {
+                Reponse::requeteInvalide($this->app, $message);
+                return;
+            }
+
+            $statut = null;
+            if (array_key_exists('statut', $data)) {
+                $statut = CommandeModel::normaliserStatut((string) $data['statut']);
+                if ($statut === null) {
+                    Reponse::requeteInvalide($this->app, 'statut : valeur non autorisée');
+                    return;
+                }
+            }
+
+            $total = null;
+            if (array_key_exists('montant', $data) || array_key_exists('total', $data)) {
+                $totalBrut = $data['montant'] ?? ($data['total'] ?? null);
+                if (!is_numeric($totalBrut)) {
+                    Reponse::requeteInvalide($this->app, 'montant : entier positif attendu');
+                    return;
+                }
+                $total = (float) $totalBrut;
+            }
+
+            $dateCommande = null;
+            if (array_key_exists('date_cmd', $data)) {
+                $timestamp = strtotime((string) $data['date_cmd']);
+                $dateCommande = $timestamp === false
+                    ? null
+                    : date('Y-m-d H:i:s', $timestamp);
+            }
+
             $userId = null;
             if (array_key_exists('client', $data) || array_key_exists('user_id', $data)) {
                 $userId = $this->resoudreUtilisateur($data);
