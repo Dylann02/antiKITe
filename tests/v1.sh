@@ -55,6 +55,9 @@ assert_header_matches() {
 
 request_and_assert 200 /api/v1/commandes '.data | type == "array"'
 assert_json_response /api/v1/commandes '.data | type == "array"'
+assert_header_matches '^Deprecation:[[:space:]]*true'
+assert_header_matches '^Sunset:[[:space:]]*Wed, 30 Jun 2027 23:59:59 GMT'
+assert_header_matches '^Link:[[:space:]]*</api/v2/commandes>; rel="successor-version"'
 existing_id=$(jq -r '.data[0].id // empty' "$response_body")
 if [ -z "$existing_id" ]; then
     echo "No orders are available. Seed at least one order to test the existing-order route." >&2
@@ -117,5 +120,9 @@ assert_header_matches '^Allow:[[:space:]]*GET, POST'
 request_and_assert 405 "/api/v1/commandes/$existing_id" '.erreur == "Méthode HTTP non autorisée."' PATCH
 assert_json_response "/api/v1/commandes/$existing_id" '.erreur == "Méthode HTTP non autorisée."'
 assert_header_matches '^Allow:[[:space:]]*GET, PUT, DELETE'
+
+# Une version inexistante reste un 404 JSON (géré par le notFound de l’API).
+request_and_assert 404 /api/v9/commandes '.erreur == "Route introuvable."'
+assert_json_response /api/v9/commandes '.erreur == "Route introuvable."'
 
 echo "API v1 checks passed."

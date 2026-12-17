@@ -38,8 +38,13 @@ return [
         'save_path' => null,
     ],
     'api' => [
-        // Add a version => ISO-8601 deprecation date when a version is retired.
-        'deprecated_versions' => [],
+        // Version => date de retrait prévue (Sunset) ; les versions listées
+        // reçoivent Deprecation/Sunset/Link sur le groupe correspondant.
+        'deprecated_versions' => [
+            'v1' => '2027-06-30 23:59:59',
+        ],
+        // Adresse de la version de remplacement annoncée par Link.
+        'successor_path' => '/api/v2/commandes',
     ],
     'runway' => [
         'index_root' => 'public/index.php',

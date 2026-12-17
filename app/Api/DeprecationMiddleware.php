@@ -9,6 +9,8 @@ use flight\Engine;
 
 class DeprecationMiddleware
 {
+    private const SUNSET_FORMAT = 'D, d M Y H:i:s';
+
     /** @var Engine */
     private $app;
 
@@ -31,25 +33,31 @@ class DeprecationMiddleware
             return;
         }
 
+        $version = $matches[1];
         $deprecatedVersions = $this->config->get('api.deprecated_versions', []);
         if (!is_array($deprecatedVersions)) {
             return;
         }
 
-        $deprecationDate = $deprecatedVersions[$matches[1]] ?? null;
-        if (!is_string($deprecationDate) || $deprecationDate === '') {
+        $sunsetDate = $deprecatedVersions[$version] ?? null;
+        $successorPath = $this->config->get('api.successor_path', '');
+        if (!is_string($sunsetDate) || $sunsetDate === '') {
+            // Version non dépréciée : aucun en-tête de retrait.
             return;
         }
-
-        $timestamp = strtotime($deprecationDate);
-        if ($timestamp === false) {
-            return;
+        if (!is_string($successorPath) || $successorPath === '') {
+            $successorPath = '/api/v2/commandes';
         }
 
-        $this->app->response()->header('Deprecation', '@' . $timestamp);
-        $this->app->response()->header(
-            'Sunset',
-            gmdate('D, d M Y H:i:s', $timestamp) . ' GMT'
+        $response = $this->app->response();
+        $response->header('Deprecation', 'true');
+        $timestamp = strtotime($sunsetDate);
+        if ($timestamp !== false) {
+            $response->header('Sunset', gmdate(self::SUNSET_FORMAT, $timestamp) . ' GMT');
+        }
+        $response->header(
+            'Link',
+            '<' . $successorPath . '>; rel="successor-version"'
         );
     }
 }
